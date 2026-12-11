@@ -15,6 +15,7 @@ export type ItemInput = {
   categoryId: number | null;
   markupBpOverride: number | null;
   laborCents: number;
+  laborHoursX100?: number | null;
   costSource: string;
   manualCostCents: number | null;
   notes: string;
@@ -40,6 +41,7 @@ export type ItemView = {
   categoryMarkupBp: number | null;
   markupBpOverride: number | null;
   laborCents: number;
+  laborHoursX100: number | null;
   costSource: CostSource;
   manualCostCents: number | null;
   notes: string | null;
@@ -58,6 +60,8 @@ function clean(input: ItemInput) {
   if (!name) throw new UserError("Enter an item name.");
   if (!(COST_SOURCES as readonly string[]).includes(input.costSource)) throw new UserError("Pick where the cost comes from.");
   if (input.costSource === "manual" && input.manualCostCents === null) throw new UserError("Enter the manual cost, or pick a store as the cost source.");
+  const laborHoursX100 = input.laborHoursX100 ?? null;
+  if (laborHoursX100 !== null && (laborHoursX100 < 0 || laborHoursX100 > 100000)) throw new UserError("Labor hours must be between 0 and 1000.");
   if (input.laborCents < 0 || (input.manualCostCents ?? 0) < 0) throw new UserError("Amounts can't be negative.");
   if (input.markupBpOverride !== null && (input.markupBpOverride < 0 || input.markupBpOverride > 100000)) throw new UserError("Markup must be between 0% and 1000%.");
   const links: { retailer: Retailer; url: string; productId: string }[] = [];
@@ -75,7 +79,8 @@ function clean(input: ItemInput) {
       unit: (input.unit.trim() || "ea").slice(0, 30),
       categoryId: input.categoryId,
       markupBpOverride: input.markupBpOverride,
-      laborCents: input.laborCents,
+      laborCents: laborHoursX100 === null ? input.laborCents : 0,
+      laborHoursX100,
       costSource: input.costSource as CostSource,
       manualCostCents: input.manualCostCents,
       notes: input.notes.trim().slice(0, 1000) || null,
@@ -174,6 +179,7 @@ export async function listItems(db: Db, ctx: TenantContext, filter: ItemFilter =
       categoryMarkupBp: categoryMarkupBp ?? null,
       markupBpOverride: item.markupBpOverride,
       laborCents: item.laborCents,
+      laborHoursX100: item.laborHoursX100,
       costSource: item.costSource,
       manualCostCents: item.manualCostCents,
       notes: item.notes,
@@ -185,6 +191,7 @@ export async function listItems(db: Db, ctx: TenantContext, filter: ItemFilter =
         markupBpOverride: item.markupBpOverride,
         categoryMarkupBp: categoryMarkupBp ?? null,
         laborCents: item.laborCents,
+        laborHoursX100: item.laborHoursX100,
       }),
     };
   });

@@ -6,12 +6,12 @@ import { assertCan } from "./permissions";
 import { UserError } from "./errors";
 import { listItems, createItem, updateItem, type ItemInput } from "./items";
 import { parseCsv, toCsv } from "@/lib/csv";
-import { parseDollars, parsePercent } from "@/lib/money";
+import { parseDollars, parseHours, parsePercent } from "@/lib/money";
 
 // Spreadsheet import and export of the pricing database.
 
 export const EXPORT_HEADERS = [
-  "name", "unit", "category", "category_markup_pct", "markup_override_pct", "labor", "cost_source", "manual_cost",
+  "name", "unit", "category", "category_markup_pct", "markup_override_pct", "labor", "labor_hours", "cost_source", "manual_cost",
   "homedepot_url", "lowes_url", "menards_url", "homedepot_price", "lowes_price", "menards_price", "cost", "sell", "total", "notes",
 ];
 
@@ -24,7 +24,7 @@ export async function exportCsv(db: Db, ctx: TenantContext): Promise<string> {
   for (const i of list) {
     const link = (r: Retailer) => i.links.find((l) => l.retailer === r);
     rows.push([
-      i.name, i.unit, i.categoryName ?? "", pct(i.categoryMarkupBp), pct(i.markupBpOverride), dollars(i.laborCents), i.costSource, dollars(i.manualCostCents),
+      i.name, i.unit, i.categoryName ?? "", pct(i.categoryMarkupBp), pct(i.markupBpOverride), i.laborHoursX100 === null ? dollars(i.laborCents) : "", i.laborHoursX100 === null ? "" : String(i.laborHoursX100 / 100), i.costSource, dollars(i.manualCostCents),
       link("homedepot")?.url ?? "", link("lowes")?.url ?? "", link("menards")?.url ?? "",
       dollars(link("homedepot")?.priceCents ?? null), dollars(link("lowes")?.priceCents ?? null), dollars(link("menards")?.priceCents ?? null),
       dollars(i.priced.costCents), dollars(i.priced.sellCents), dollars(i.priced.totalCents), i.notes ?? "",
@@ -41,6 +41,7 @@ const ALIASES: Record<string, string[]> = {
   categoryMarkup: ["categorymarkuppct", "categorymarkup"],
   markupOverride: ["markupoverridepct", "markupoverride", "markuppct", "markup", "itemmarkup"],
   labor: ["labor", "laborperunit", "laborcost", "labordollars"],
+  laborHours: ["laborhours", "laborhrs", "hours", "hoursperunit"],
   costSource: ["costsource", "source", "pricesource"],
   manualCost: ["manualcost", "manualprice", "cost"],
   homedepot: ["homedepoturl", "homedepot", "hdurl", "hdlink", "homedepotlink"],
@@ -109,6 +110,7 @@ export async function importCsv(db: Db, ctx: TenantContext, text: string): Promi
         categoryId,
         markupBpOverride: parsePercent(get(r, "markupOverride")),
         laborCents: parseDollars(get(r, "labor")) ?? 0,
+        laborHoursX100: get(r, "laborHours") ? parseHours(get(r, "laborHours")) : null,
         costSource,
         manualCostCents: parseDollars(get(r, "manualCost")),
         notes: get(r, "notes"),
@@ -123,7 +125,8 @@ export async function importCsv(db: Db, ctx: TenantContext, text: string): Promi
           unit: has("unit") ? input.unit : old.unit,
           categoryId: has("category") ? input.categoryId : old.categoryId,
           markupBpOverride: has("markupOverride") ? input.markupBpOverride : old.markupBpOverride,
-          laborCents: has("labor") ? input.laborCents : old.laborCents,
+          laborCents: has("labor") || has("laborHours") ? input.laborCents : old.laborCents,
+          laborHoursX100: has("labor") || has("laborHours") ? input.laborHoursX100 : old.laborHoursX100,
           costSource: has("costSource") ? input.costSource : old.costSource,
           manualCostCents: has("manualCost") ? input.manualCostCents : old.manualCostCents,
           notes: has("notes") ? input.notes : old.notes ?? "",

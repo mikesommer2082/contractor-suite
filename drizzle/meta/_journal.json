@@ -15,6 +15,13 @@
       "when": 1797025718510,
       "tag": "0001_pricing",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "5",
+      "when": 1797030607658,
+      "tag": "0002_labor_hours",
+      "breakpoints": true
     }
   ]
 }

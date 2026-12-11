@@ -15,7 +15,7 @@ export default async function NewItemPage() {
       <ItemForm
         canEdit
         categories={cats}
-        item={{ id: null, name: "", unit: "ea", categoryId: null, markupOverride: "", labor: "", costSource: "lowest", manualCost: "", notes: "", links: { homedepot: "", lowes: "", menards: "" } }}
+        item={{ id: null, name: "", unit: "ea", categoryId: null, markupOverride: "", labor: "", laborType: "dollars", costSource: "lowest", manualCost: "", notes: "", links: { homedepot: "", lowes: "", menards: "" } }}
       />
     </>
   );

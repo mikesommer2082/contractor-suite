@@ -5,7 +5,7 @@ import { useActionState } from "react";
 import { saveItemAction, deleteItemAction } from "../pricing-actions";
 import { FormMessage, SubmitButton } from "@/components/forms";
 import { RETAILER_LABEL } from "@/lib/retailers";
-import { formatCents, formatPercentBp } from "@/lib/money";
+import { formatCents, formatHours, formatPercentBp } from "@/lib/money";
 import type { Retailer } from "@/db/schema";
 
 export type ItemFormData = {
@@ -15,12 +15,13 @@ export type ItemFormData = {
   categoryId: number | null;
   markupOverride: string;
   labor: string;
+  laborType: "dollars" | "hours";
   costSource: string;
   manualCost: string;
   notes: string;
   links: Record<Retailer, string>;
   prices?: { retailer: Retailer; priceCents: number | null; pricedAt: string | null; lastError: string | null }[];
-  priced?: { costCents: number | null; costFrom: string | null; markupBp: number; sellCents: number | null; laborCents: number; totalCents: number | null };
+  priced?: { costCents: number | null; costFrom: string | null; markupBp: number; sellCents: number | null; laborCents: number; laborHoursX100: number | null; totalCents: number | null };
 };
 
 const RETAILERS: Retailer[] = ["homedepot", "lowes", "menards"];
@@ -74,9 +75,15 @@ export function ItemForm({ item, categories, canEdit }: { item: ItemFormData; ca
         </div>
         <div className="grid2">
           <div>
-            <label htmlFor="labor">Labor per unit ($)</label>
-            <input id="labor" name="labor" inputMode="decimal" placeholder="0.00" defaultValue={v("labor", item.labor)} disabled={!canEdit} />
-            <p className="note" style={{ margin: "4px 0 0" }}>Added to the sell price; not marked up.</p>
+            <label htmlFor="labor">Labor per unit</label>
+            <div className="row" style={{ flexWrap: "nowrap" }}>
+              <input id="labor" name="labor" inputMode="decimal" placeholder="0.00" defaultValue={v("labor", item.labor)} disabled={!canEdit} />
+              <select id="laborType" name="laborType" aria-label="Labor is in" defaultValue={v("laborType", item.laborType)} disabled={!canEdit} style={{ width: "auto" }}>
+                <option value="dollars">dollars ($)</option>
+                <option value="hours">hours</option>
+              </select>
+            </div>
+            <p className="note" style={{ margin: "4px 0 0" }}>Dollars are added to the sell price, not marked up. Hours are multiplied by the labor rate you enter on each estimate.</p>
           </div>
           <div>
             <label htmlFor="notes">Notes</label>
@@ -113,8 +120,8 @@ export function ItemForm({ item, categories, canEdit }: { item: ItemFormData; ca
               <tr><td>Cost{item.priced.costFrom ? ` (${item.priced.costFrom === "manual" ? "manual" : RETAILER_LABEL[item.priced.costFrom as Retailer]})` : ""}</td><td style={{ textAlign: "right" }}>{formatCents(item.priced.costCents)}</td></tr>
               <tr><td>Markup</td><td style={{ textAlign: "right" }}>{formatPercentBp(item.priced.markupBp)}</td></tr>
               <tr><td>Sell</td><td style={{ textAlign: "right" }}>{formatCents(item.priced.sellCents)}</td></tr>
-              <tr><td>Labor</td><td style={{ textAlign: "right" }}>{formatCents(item.priced.laborCents)}</td></tr>
-              <tr><td><strong>Total per {item.unit}</strong></td><td style={{ textAlign: "right" }}><strong>{formatCents(item.priced.totalCents)}</strong></td></tr>
+              <tr><td>Labor</td><td style={{ textAlign: "right" }}>{item.priced.laborHoursX100 !== null ? `${formatHours(item.priced.laborHoursX100)} × estimate rate` : formatCents(item.priced.laborCents)}</td></tr>
+              <tr><td><strong>Total per {item.unit}</strong>{item.priced.laborHoursX100 !== null ? <span className="note"> (before labor hours)</span> : null}</td><td style={{ textAlign: "right" }}><strong>{formatCents(item.priced.totalCents)}</strong></td></tr>
             </tbody>
           </table>
         </div>

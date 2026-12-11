@@ -43,6 +43,7 @@ export default async function ItemsPage({ searchParams }: { searchParams: Promis
           markupBp: i.priced.markupBp,
           sellCents: i.priced.sellCents,
           laborCents: i.priced.laborCents,
+          laborHoursX100: i.priced.laborHoursX100,
           totalCents: i.priced.totalCents,
           links: i.links.map((l) => ({ retailer: l.retailer, priceCents: l.priceCents, pricedAt: l.pricedAt ? l.pricedAt.toISOString() : null, lastError: l.lastError, url: l.url })),
         }))}

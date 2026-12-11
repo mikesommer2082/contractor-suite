@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { priceItem, itemCost } from "@/lib/pricing";
 import { productIdFromUrl, retailerFromUrl } from "@/lib/retailers";
-import { parseDollars, parsePercent, formatCents } from "@/lib/money";
+import { parseDollars, parsePercent, formatCents, parseHours, formatHours } from "@/lib/money";
 
 describe("pricing rules", () => {
   const prices = { homedepot: 389, lowes: 375, menards: 412 };
@@ -18,6 +18,18 @@ describe("pricing rules", () => {
     expect(priceItem({ ...base, markupBpOverride: null, categoryMarkupBp: 2500 })).toMatchObject({ costCents: 375, markupBp: 2500, sellCents: 469, totalCents: 619 });
     expect(priceItem({ ...base, markupBpOverride: 1000, categoryMarkupBp: 2500 })).toMatchObject({ markupBp: 1000, sellCents: 413, totalCents: 563 });
     expect(priceItem({ ...base, markupBpOverride: null, categoryMarkupBp: null })).toMatchObject({ markupBp: 0, sellCents: 375 });
+  });
+  it("leaves labor hours out of the total until an estimate gives a labor rate", () => {
+    const base = { costSource: "lowest" as const, prices, manualCostCents: null, laborCents: 0, markupBpOverride: null, categoryMarkupBp: 2500, laborHoursX100: 25 };
+    expect(priceItem(base)).toMatchObject({ sellCents: 469, laborCents: 0, laborHoursX100: 25, totalCents: 469 });
+    expect(priceItem({ ...base, laborRateCents: 6500 })).toMatchObject({ laborCents: 1625, totalCents: 2094 });
+  });
+  it("parses labor hours", () => {
+    expect(parseHours("0.25")).toBe(25);
+    expect(parseHours("1.5 hr")).toBe(150);
+    expect(parseHours("")).toBeNull();
+    expect(() => parseHours("abc")).toThrow();
+    expect(formatHours(150)).toBe("1.5 hr");
   });
 });
 

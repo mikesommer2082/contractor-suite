@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState, useTransition } from "react";
-import { formatCents, formatPercentBp } from "@/lib/money";
+import { formatCents, formatHours, formatPercentBp } from "@/lib/money";
 import { RETAILER_LABEL } from "@/lib/retailers";
 import { moveItemsAction, planRefreshAction, startRefreshAction } from "../pricing-actions";
 import type { RefreshPlan } from "@/server/refresh";
@@ -18,6 +18,7 @@ type Row = {
   markupBp: number;
   sellCents: number | null;
   laborCents: number;
+  laborHoursX100: number | null;
   totalCents: number | null;
   links: { retailer: Retailer; priceCents: number | null; pricedAt: string | null; lastError: string | null; url: string }[];
 };
@@ -166,8 +167,11 @@ export function ItemsTable({ items, categories, canEdit, filtered }: { items: Ro
                 <td style={{ textAlign: "right" }}>{formatCents(i.costCents)}</td>
                 <td className="hide-sm" style={{ textAlign: "right" }}>{formatPercentBp(i.markupBp)}</td>
                 <td style={{ textAlign: "right" }}>{formatCents(i.sellCents)}</td>
-                <td className="hide-sm" style={{ textAlign: "right" }}>{i.laborCents ? formatCents(i.laborCents) : ""}</td>
-                <td style={{ textAlign: "right", fontWeight: 700 }}>{formatCents(i.totalCents)}</td>
+                <td className="hide-sm" style={{ textAlign: "right" }}>{i.laborHoursX100 !== null ? formatHours(i.laborHoursX100) : i.laborCents ? formatCents(i.laborCents) : ""}</td>
+                <td style={{ textAlign: "right", fontWeight: 700 }}>
+                  {formatCents(i.totalCents)}
+                  {i.laborHoursX100 ? <div className="note" style={{ fontSize: ".75rem", fontWeight: 400 }}>+ {formatHours(i.laborHoursX100)}</div> : null}
+                </td>
               </tr>
             ))}
           </tbody>

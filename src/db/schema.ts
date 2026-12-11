@@ -124,6 +124,9 @@ export const items = mysqlTable(
     // Overrides the category markup when set. Basis points: 2500 = 25%.
     markupBpOverride: int("markup_bp_override"),
     laborCents: int("labor_cents").notNull().default(0),
+    // Labor in hours per unit instead of dollars (hundredths: 25 = 0.25 hr). When set,
+    // labor_cents is 0 and the estimate's labor rate turns the hours into dollars.
+    laborHoursX100: int("labor_hours_x100"),
     costSource: mysqlEnum("cost_source", COST_SOURCES).notNull().default("lowest"),
     manualCostCents: int("manual_cost_cents"),
     notes: varchar("notes", { length: 1000 }),

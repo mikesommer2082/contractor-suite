@@ -1,0 +1,1 @@
+ALTER TABLE `items` ADD `labor_hours_x100` int;

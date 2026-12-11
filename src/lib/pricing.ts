@@ -4,6 +4,7 @@ import type { CostSource, Retailer } from "@/db/schema";
 //  cost  = lowest store price, a chosen store's price, or a manual cost
 //  sell  = cost marked up by the item's override, else its category's markup
 //  total = sell + labor (labor is not marked up)
+//  labor is dollars per unit, or hours per unit priced later at the estimate's labor rate
 
 export type StorePrices = Partial<Record<Retailer, number | null>>;
 
@@ -40,7 +41,13 @@ export function priceItem(input: {
   markupBpOverride: number | null;
   categoryMarkupBp: number | null;
   laborCents: number;
+  laborHoursX100?: number | null;
+  laborRateCents?: number | null;
 }) {
+  const hours = input.laborHoursX100 ?? null;
+  // Hours become dollars only when a labor rate is known (in an estimate).
+  const laborCents =
+    hours === null ? input.laborCents : input.laborRateCents == null ? 0 : Math.round((hours * input.laborRateCents) / 100);
   const cost = itemCost(input.costSource, input.prices, input.manualCostCents);
   const markupBp = effectiveMarkupBp(input.markupBpOverride, input.categoryMarkupBp);
   const sell = sellCents(cost.cents, markupBp);
@@ -49,7 +56,8 @@ export function priceItem(input: {
     costFrom: cost.from,
     markupBp,
     sellCents: sell,
-    laborCents: input.laborCents,
-    totalCents: sell === null ? (input.laborCents ? input.laborCents : null) : sell + input.laborCents,
+    laborCents,
+    laborHoursX100: hours,
+    totalCents: sell === null ? (laborCents ? laborCents : null) : sell + laborCents,
   };
 }

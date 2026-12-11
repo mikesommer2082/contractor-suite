@@ -12,7 +12,7 @@ import { planRefresh, startRefresh, type RefreshPlan } from "@/server/refresh";
 import { importCsv, type ImportResult } from "@/server/import-export";
 import { apifyConfigured, realApify } from "@/server/apify";
 import { appUrl } from "@/server/mail";
-import { parseDollars, parsePercent } from "@/lib/money";
+import { parseDollars, parseHours, parsePercent } from "@/lib/money";
 import { RETAILERS, type Retailer } from "@/db/schema";
 import { UserError } from "@/server/errors";
 
@@ -32,6 +32,15 @@ function percent(form: FormData, name: string, label: string) {
   }
 }
 
+function labor(form: FormData): { laborCents: number; laborHoursX100: number | null } {
+  if (field(form, "laborType") !== "hours") return { laborCents: money(form, "labor", "Labor") ?? 0, laborHoursX100: null };
+  try {
+    return { laborCents: 0, laborHoursX100: parseHours(field(form, "labor")) ?? 0 };
+  } catch {
+    throw new UserError("Labor hours must be a number like 0.25 or 1.5.");
+  }
+}
+
 function itemInput(form: FormData): ItemInput {
   const cat = field(form, "categoryId");
   return {
@@ -39,7 +48,7 @@ function itemInput(form: FormData): ItemInput {
     unit: field(form, "unit"),
     categoryId: cat ? Number(cat) : null,
     markupBpOverride: percent(form, "markupOverride", "Markup override"),
-    laborCents: money(form, "labor", "Labor") ?? 0,
+    ...labor(form),
     costSource: field(form, "costSource"),
     manualCostCents: money(form, "manualCost", "Manual cost"),
     notes: field(form, "notes"),

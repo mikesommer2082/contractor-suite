@@ -199,6 +199,10 @@ describe("spreadsheet import and export", () => {
     const stud = (await listItems(d, owner)).find((i) => i.name === "2x4 stud")!;
     expect(stud).toMatchObject({ laborCents: 200, categoryName: "Lumber" });
     expect(stud.links).toHaveLength(2);
+    await importCsv(d, owner, "name,labor_hours\n2x4 stud,0.25\n");
+    const hourly = (await listItems(d, owner)).find((i) => i.name === "2x4 stud")!;
+    expect(hourly).toMatchObject({ laborCents: 0, laborHoursX100: 25 });
+    expect(await exportCsv(d, owner)).toMatch(/2x4 stud,ea,Lumber,25,,,0\.25,/);
     const out = await exportCsv(d, owner);
     expect(out.split("\r\n")[0]).toMatch(/^name,unit,category/);
     expect(out).toContain('"Drywall, 1/2 in",sheet,Drywall,30');
