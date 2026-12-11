@@ -15,7 +15,7 @@ Phase 0 (setup): starter app, MySQL connection, `/api/health` check.
 
 1. Node.js 22 or newer.
 2. `npm install`
-3. Copy `.env.example` to `.env.local` and set `DATABASE_URL`.
+3. Copy `.env.example` to `.env.local` and fill in the `DB_*` settings.
 4. `npm run db:migrate` to create tables.
 5. `npm run dev` and open http://localhost:3000
 
@@ -26,8 +26,8 @@ repository and the `main` branch.
 
 - Framework: Next.js (build `npm run build`, start `npm start`)
 - Node version: 22
-- Environment variables: `DATABASE_URL` (see `.env.example`). The database
-  host for an app on the same Hostinger plan is usually `localhost`.
+- Environment variables: `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`,
+  `DB_NAME` from the database's Connection page in hPanel (see `.env.example`).
 - After the first deploy, run the migrations once (see below), then open
   `/api/health`. It should show `"database": "ok"`.
 
@@ -40,8 +40,7 @@ as a backup.
 
 - Change `src/db/schema.ts`, then `npm run db:generate` to write a migration
   into `drizzle/`. Commit it.
-- `npm run db:migrate` applies pending migrations to the database in
-  `DATABASE_URL`.
+- `npm run db:migrate` applies pending migrations to the configured database.
 
 ## Rules
 
