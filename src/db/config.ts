@@ -25,10 +25,16 @@ export function dbSettingsSummary() {
   if (s.uri) {
     try {
       const u = new URL(s.uri);
-      return { source: "DATABASE_URL", host: u.hostname, user: decodeURIComponent(u.username), database: u.pathname.slice(1), passwordSet: u.password !== "" };
+      return { source: "DATABASE_URL", host: u.hostname, user: mask(decodeURIComponent(u.username)), database: mask(u.pathname.slice(1)), passwordSet: u.password !== "" };
     } catch {
       return { source: "DATABASE_URL", error: "DATABASE_URL is not a valid mysql:// address" };
     }
   }
-  return { source: "DB_* settings", host: s.host, user: s.user, database: s.database, passwordSet: Boolean(s.password) };
+  return { source: "DB_* settings", host: s.host, user: mask(s.user), database: mask(s.database), passwordSet: Boolean(s.password) };
+}
+
+// Show only the start of a value, so a mistyped secret is never displayed in full.
+function mask(value?: string) {
+  if (!value) return "(empty)";
+  return value.length <= 4 ? "****" : `${value.slice(0, 4)}... (${value.length} characters)`;
 }
