@@ -24,6 +24,13 @@ function candidates(): { route: string; opts: mysql.PoolOptions }[] {
   list.push({ route: `host ${host}`, opts: { ...rest, host } });
   for (const s of SOCKETS) if (fs.existsSync(s)) list.push({ route: `socket ${s}`, opts: { ...rest, socketPath: s } });
   for (const h of ["127.0.0.1", "localhost"]) if (h !== host) list.push({ route: `host ${h}`, opts: { ...rest, host: h } });
+  // Some panels show names with capitals but MySQL stores them in lowercase.
+  if (rest.user && rest.user !== rest.user.toLowerCase()) {
+    const lower = { ...rest, user: rest.user.toLowerCase(), database: rest.database?.toLowerCase() };
+    list.push({ route: `host ${host} (lowercase names)`, opts: { ...lower, host } });
+    const sock = SOCKETS.find((s) => fs.existsSync(s));
+    if (sock) list.push({ route: `socket ${sock} (lowercase names)`, opts: { ...lower, socketPath: sock } });
+  }
   return list;
 }
 
