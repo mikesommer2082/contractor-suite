@@ -1,0 +1,198 @@
+import { and, asc, eq, inArray, like, isNull, type SQL } from "drizzle-orm";
+import type { Db } from "@/db";
+import { categories, itemStoreLinks, items, COST_SOURCES, RETAILERS, type CostSource, type Retailer } from "@/db/schema";
+import type { TenantContext } from "./context";
+import { assertCan } from "./permissions";
+import { NotFoundError, UserError } from "./errors";
+import { productIdFromUrl, retailerFromUrl, RETAILER_LABEL } from "@/lib/retailers";
+import { priceItem, type StorePrices } from "@/lib/pricing";
+
+// Items in the company's pricing database. Every query is filtered by ctx.companyId.
+
+export type ItemInput = {
+  name: string;
+  unit: string;
+  categoryId: number | null;
+  markupBpOverride: number | null;
+  laborCents: number;
+  costSource: string;
+  manualCostCents: number | null;
+  notes: string;
+  links: Partial<Record<Retailer, string>>;
+};
+
+export type StoreLinkView = {
+  retailer: Retailer;
+  url: string;
+  productId: string | null;
+  priceCents: number | null;
+  pricedAt: Date | null;
+  inStock: boolean | null;
+  lastError: string | null;
+};
+
+export type ItemView = {
+  id: number;
+  name: string;
+  unit: string;
+  categoryId: number | null;
+  categoryName: string | null;
+  categoryMarkupBp: number | null;
+  markupBpOverride: number | null;
+  laborCents: number;
+  costSource: CostSource;
+  manualCostCents: number | null;
+  notes: string | null;
+  links: StoreLinkView[];
+  priced: ReturnType<typeof priceItem>;
+};
+
+async function checkCategory(db: Db, ctx: TenantContext, categoryId: number | null) {
+  if (categoryId === null) return;
+  const [c] = await db.select({ id: categories.id }).from(categories).where(and(eq(categories.id, categoryId), eq(categories.companyId, ctx.companyId)));
+  if (!c) throw new UserError("Pick a category from the list.");
+}
+
+function clean(input: ItemInput) {
+  const name = input.name.trim();
+  if (!name) throw new UserError("Enter an item name.");
+  if (!(COST_SOURCES as readonly string[]).includes(input.costSource)) throw new UserError("Pick where the cost comes from.");
+  if (input.costSource === "manual" && input.manualCostCents === null) throw new UserError("Enter the manual cost, or pick a store as the cost source.");
+  if (input.laborCents < 0 || (input.manualCostCents ?? 0) < 0) throw new UserError("Amounts can't be negative.");
+  if (input.markupBpOverride !== null && (input.markupBpOverride < 0 || input.markupBpOverride > 100000)) throw new UserError("Markup must be between 0% and 1000%.");
+  const links: { retailer: Retailer; url: string; productId: string }[] = [];
+  for (const retailer of RETAILERS) {
+    const url = (input.links[retailer] ?? "").trim();
+    if (!url) continue;
+    if (retailerFromUrl(url) !== retailer) throw new UserError(`The ${RETAILER_LABEL[retailer]} link must be a ${RETAILER_LABEL[retailer]} product page.`);
+    const productId = productIdFromUrl(retailer, url);
+    if (!productId) throw new UserError(`Couldn't find the product number in the ${RETAILER_LABEL[retailer]} link. Copy the link from the product's own page.`);
+    links.push({ retailer, url: url.slice(0, 1000), productId });
+  }
+  return {
+    values: {
+      name: name.slice(0, 200),
+      unit: (input.unit.trim() || "ea").slice(0, 30),
+      categoryId: input.categoryId,
+      markupBpOverride: input.markupBpOverride,
+      laborCents: input.laborCents,
+      costSource: input.costSource as CostSource,
+      manualCostCents: input.manualCostCents,
+      notes: input.notes.trim().slice(0, 1000) || null,
+    },
+    links,
+  };
+}
+
+async function writeLinks(db: Db, ctx: TenantContext, itemId: number, links: { retailer: Retailer; url: string; productId: string }[]) {
+  const existing = await db.select().from(itemStoreLinks).where(and(eq(itemStoreLinks.itemId, itemId), eq(itemStoreLinks.companyId, ctx.companyId)));
+  for (const retailer of RETAILERS) {
+    const want = links.find((l) => l.retailer === retailer);
+    const have = existing.find((l) => l.retailer === retailer);
+    if (!want && have) await db.delete(itemStoreLinks).where(eq(itemStoreLinks.id, have.id));
+    else if (want && !have) await db.insert(itemStoreLinks).values({ companyId: ctx.companyId, itemId, ...want });
+    else if (want && have && (have.url !== want.url || have.productId !== want.productId)) {
+      // A new product link means the old price no longer applies.
+      await db
+        .update(itemStoreLinks)
+        .set({ url: want.url, productId: want.productId, priceCents: null, regularPriceCents: null, inStock: null, pricedAt: null, lastError: null })
+        .where(eq(itemStoreLinks.id, have.id));
+    }
+  }
+}
+
+export async function createItem(db: Db, ctx: TenantContext, input: ItemInput): Promise<number> {
+  assertCan(ctx.role, "data.edit");
+  const { values, links } = clean(input);
+  await checkCategory(db, ctx, values.categoryId);
+  return db.transaction(async (tx) => {
+    const [r] = await tx.insert(items).values({ ...values, companyId: ctx.companyId }).$returningId();
+    await writeLinks(tx as unknown as Db, ctx, r.id, links);
+    return r.id;
+  });
+}
+
+export async function updateItem(db: Db, ctx: TenantContext, id: number, input: ItemInput) {
+  assertCan(ctx.role, "data.edit");
+  const { values, links } = clean(input);
+  await checkCategory(db, ctx, values.categoryId);
+  await db.transaction(async (tx) => {
+    const res = await tx.update(items).set(values).where(and(eq(items.id, id), eq(items.companyId, ctx.companyId)));
+    if (res[0].affectedRows === 0) throw new NotFoundError("Item not found.");
+    await writeLinks(tx as unknown as Db, ctx, id, links);
+  });
+}
+
+export async function deleteItem(db: Db, ctx: TenantContext, id: number) {
+  assertCan(ctx.role, "data.edit");
+  const res = await db.delete(items).where(and(eq(items.id, id), eq(items.companyId, ctx.companyId)));
+  if (res[0].affectedRows === 0) throw new NotFoundError("Item not found.");
+}
+
+export async function moveItemsToCategory(db: Db, ctx: TenantContext, ids: number[], categoryId: number | null) {
+  assertCan(ctx.role, "data.edit");
+  if (!ids.length) return;
+  await checkCategory(db, ctx, categoryId);
+  await db.update(items).set({ categoryId }).where(and(inArray(items.id, ids), eq(items.companyId, ctx.companyId)));
+}
+
+export type ItemFilter = { search?: string; categoryId?: number | "none"; ids?: number[] };
+
+export async function listItems(db: Db, ctx: TenantContext, filter: ItemFilter = {}): Promise<ItemView[]> {
+  assertCan(ctx.role, "data.view");
+  const where: SQL[] = [eq(items.companyId, ctx.companyId)];
+  if (filter.search?.trim()) where.push(like(items.name, `%${filter.search.trim().replace(/[%_\\]/g, "\\$&")}%`));
+  if (filter.categoryId === "none") where.push(isNull(items.categoryId));
+  else if (typeof filter.categoryId === "number") where.push(eq(items.categoryId, filter.categoryId));
+  if (filter.ids) {
+    if (!filter.ids.length) return [];
+    where.push(inArray(items.id, filter.ids));
+  }
+  const rows = await db
+    .select({ item: items, categoryName: categories.name, categoryMarkupBp: categories.markupBp })
+    .from(items)
+    .leftJoin(categories, and(eq(categories.id, items.categoryId), eq(categories.companyId, ctx.companyId)))
+    .where(and(...where))
+    .orderBy(asc(items.name));
+  if (!rows.length) return [];
+  const linkRows = await db
+    .select()
+    .from(itemStoreLinks)
+    .where(and(eq(itemStoreLinks.companyId, ctx.companyId), inArray(itemStoreLinks.itemId, rows.map((r) => r.item.id))));
+  return rows.map(({ item, categoryName, categoryMarkupBp }) => {
+    const links = linkRows
+      .filter((l) => l.itemId === item.id)
+      .map((l) => ({ retailer: l.retailer, url: l.url, productId: l.productId, priceCents: l.priceCents, pricedAt: l.pricedAt, inStock: l.inStock, lastError: l.lastError }));
+    const prices: StorePrices = {};
+    for (const l of links) prices[l.retailer] = l.priceCents;
+    return {
+      id: item.id,
+      name: item.name,
+      unit: item.unit,
+      categoryId: item.categoryId,
+      categoryName: categoryName ?? null,
+      categoryMarkupBp: categoryMarkupBp ?? null,
+      markupBpOverride: item.markupBpOverride,
+      laborCents: item.laborCents,
+      costSource: item.costSource,
+      manualCostCents: item.manualCostCents,
+      notes: item.notes,
+      links,
+      priced: priceItem({
+        costSource: item.costSource,
+        prices,
+        manualCostCents: item.manualCostCents,
+        markupBpOverride: item.markupBpOverride,
+        categoryMarkupBp: categoryMarkupBp ?? null,
+        laborCents: item.laborCents,
+      }),
+    };
+  });
+}
+
+export async function getItem(db: Db, ctx: TenantContext, id: number): Promise<ItemView> {
+  assertCan(ctx.role, "data.view");
+  const [found] = await listItems(db, ctx, { ids: [id] });
+  if (!found) throw new NotFoundError("Item not found.");
+  return found;
+}

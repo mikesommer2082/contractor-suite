@@ -8,6 +8,13 @@
       "when": 1797021097303,
       "tag": "0000_accounts",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "5",
+      "when": 1797025718510,
+      "tag": "0001_pricing",
+      "breakpoints": true
     }
   ]
 }

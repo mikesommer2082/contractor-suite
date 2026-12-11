@@ -1,0 +1,175 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { getDb } from "@/db";
+import { requireContext } from "@/server/session";
+import { errorState, field, type FormState } from "@/server/form";
+import { createItem, deleteItem, moveItemsToCategory, updateItem, type ItemInput } from "@/server/items";
+import { createCategory, deleteCategory, updateCategory } from "@/server/categories";
+import { saveStoreSettings, setMonthlyLookupLimit } from "@/server/stores";
+import { planRefresh, startRefresh, type RefreshPlan } from "@/server/refresh";
+import { importCsv, type ImportResult } from "@/server/import-export";
+import { apifyConfigured, realApify } from "@/server/apify";
+import { appUrl } from "@/server/mail";
+import { parseDollars, parsePercent } from "@/lib/money";
+import { RETAILERS, type Retailer } from "@/db/schema";
+import { UserError } from "@/server/errors";
+
+function money(form: FormData, name: string, label: string) {
+  try {
+    return parseDollars(field(form, name));
+  } catch {
+    throw new UserError(`${label} must be a dollar amount.`);
+  }
+}
+
+function percent(form: FormData, name: string, label: string) {
+  try {
+    return parsePercent(field(form, name));
+  } catch {
+    throw new UserError(`${label} must be a percentage like 25 or 12.5.`);
+  }
+}
+
+function itemInput(form: FormData): ItemInput {
+  const cat = field(form, "categoryId");
+  return {
+    name: field(form, "name"),
+    unit: field(form, "unit"),
+    categoryId: cat ? Number(cat) : null,
+    markupBpOverride: percent(form, "markupOverride", "Markup override"),
+    laborCents: money(form, "labor", "Labor") ?? 0,
+    costSource: field(form, "costSource"),
+    manualCostCents: money(form, "manualCost", "Manual cost"),
+    notes: field(form, "notes"),
+    links: Object.fromEntries(RETAILERS.map((r) => [r, field(form, `link_${r}`)])) as Record<Retailer, string>,
+  };
+}
+
+function formValues(form: FormData) {
+  const v: Record<string, string> = {};
+  for (const [k, val] of form.entries()) if (typeof val === "string" && !k.startsWith("$")) v[k] = val;
+  return v;
+}
+
+export async function saveItemAction(_: FormState, form: FormData): Promise<FormState> {
+  const { ctx } = await requireContext();
+  const id = Number(field(form, "id")) || null;
+  let newId: number | null = null;
+  try {
+    const input = itemInput(form);
+    if (id) await updateItem(await getDb(), ctx, id, input);
+    else newId = await createItem(await getDb(), ctx, input);
+  } catch (err) {
+    return errorState(err, formValues(form));
+  }
+  revalidatePath("/app/items");
+  if (newId) redirect(`/app/items/${newId}?saved=1`);
+  return { ok: "Saved." };
+}
+
+export async function deleteItemAction(form: FormData) {
+  const { ctx } = await requireContext();
+  await deleteItem(await getDb(), ctx, Number(field(form, "id")));
+  revalidatePath("/app/items");
+  redirect("/app/items");
+}
+
+export async function moveItemsAction(ids: number[], categoryId: number | null): Promise<FormState> {
+  const { ctx } = await requireContext();
+  try {
+    await moveItemsToCategory(await getDb(), ctx, ids, categoryId);
+  } catch (err) {
+    return errorState(err);
+  }
+  revalidatePath("/app/items");
+  return { ok: `Moved ${ids.length} item${ids.length === 1 ? "" : "s"}.` };
+}
+
+export async function planRefreshAction(ids: number[] | "all"): Promise<RefreshPlan | { error: string }> {
+  const { ctx } = await requireContext();
+  try {
+    return await planRefresh(await getDb(), ctx, ids);
+  } catch (err) {
+    return { error: errorState(err).error! };
+  }
+}
+
+export async function startRefreshAction(ids: number[] | "all"): Promise<{ error: string } | undefined> {
+  const { ctx } = await requireContext();
+  if (!apifyConfigured()) return { error: "Price lookups aren't switched on for the site yet (the Apify key is missing)." };
+  let jobId: number;
+  try {
+    const secret = process.env.CRON_SECRET;
+    const webhook = secret ? appUrl(`/api/apify/webhook?key=${encodeURIComponent(secret)}`) : undefined;
+    jobId = await startRefresh(await getDb(), ctx, realApify(), ids, webhook);
+  } catch (err) {
+    return { error: errorState(err).error! };
+  }
+  redirect(`/app/refresh/${jobId}`);
+}
+
+export async function saveCategoryAction(_: FormState, form: FormData): Promise<FormState> {
+  const { ctx } = await requireContext();
+  const id = Number(field(form, "id")) || null;
+  try {
+    const input = { name: field(form, "name"), markupBp: percent(form, "markup", "Markup") ?? 0 };
+    if (id) await updateCategory(await getDb(), ctx, id, input);
+    else await createCategory(await getDb(), ctx, input);
+  } catch (err) {
+    const e = errorState(err, formValues(form));
+    if (String(err).includes("Duplicate")) return { error: "You already have a category with that name.", values: e.values };
+    return e;
+  }
+  revalidatePath("/app/categories");
+  revalidatePath("/app/items");
+  return { ok: id ? "Saved." : "Category added." };
+}
+
+export async function deleteCategoryAction(_: FormState, form: FormData): Promise<FormState> {
+  const { ctx } = await requireContext();
+  try {
+    await deleteCategory(await getDb(), ctx, Number(field(form, "id")));
+  } catch (err) {
+    return errorState(err);
+  }
+  revalidatePath("/app/categories");
+  revalidatePath("/app/items");
+  return { ok: "Deleted. Its items now have no category." };
+}
+
+export async function saveStoresAction(_: FormState, form: FormData): Promise<FormState> {
+  const { ctx } = await requireContext();
+  try {
+    await saveStoreSettings(await getDb(), ctx, {
+      zip: field(form, "zip"),
+      stores: RETAILERS.map((retailer) => ({
+        retailer,
+        storeNumber: field(form, `${retailer}_number`),
+        storeName: field(form, `${retailer}_name`),
+        enabled: form.get(`${retailer}_enabled`) === "on",
+      })),
+    });
+    const limit = field(form, "monthlyLimit");
+    if (limit && ctx.role === "owner") await setMonthlyLookupLimit(await getDb(), ctx, Number(limit.replace(/,/g, "")));
+  } catch (err) {
+    return errorState(err, formValues(form));
+  }
+  revalidatePath("/app/stores");
+  return { ok: "Store choices saved." };
+}
+
+export async function importAction(_: (FormState & { result?: ImportResult }) | undefined, form: FormData): Promise<FormState & { result?: ImportResult }> {
+  const { ctx } = await requireContext();
+  const file = form.get("file");
+  if (!(file instanceof File) || file.size === 0) return { error: "Choose a CSV file to import." };
+  if (file.size > 2_000_000) return { error: "That file is too big. Split it into files under 2 MB." };
+  try {
+    const result = await importCsv(await getDb(), ctx, await file.text());
+    revalidatePath("/app/items");
+    return { ok: `Added ${result.created}, updated ${result.updated}, new categories ${result.categoriesCreated}.`, result };
+  } catch (err) {
+    return errorState(err);
+  }
+}
