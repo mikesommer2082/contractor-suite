@@ -1,0 +1,44 @@
+import { notFound } from "next/navigation";
+import { getDb } from "@/db";
+import { requireContext } from "@/server/session";
+import { listCategories } from "@/server/categories";
+import { listItems } from "@/server/items";
+import { can } from "@/server/permissions";
+import { ItemForm } from "../item-form";
+
+const dollars = (c: number | null) => (c === null ? "" : (c / 100).toFixed(2));
+
+export default async function ItemPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ saved?: string }> }) {
+  const { ctx } = await requireContext();
+  const id = Number((await params).id);
+  const { saved } = await searchParams;
+  const db = await getDb();
+  const [item] = Number.isInteger(id) ? await listItems(db, ctx, { ids: [id] }) : [];
+  if (!item) notFound();
+  const cats = await listCategories(db, ctx);
+  const link = (r: "homedepot" | "lowes" | "menards") => item.links.find((l) => l.retailer === r)?.url ?? "";
+  return (
+    <>
+      <h1>{item.name}</h1>
+      {saved ? <p className="ok">Item added.</p> : null}
+      <ItemForm
+        canEdit={can(ctx.role, "data.edit")}
+        categories={cats}
+        item={{
+          id: item.id,
+          name: item.name,
+          unit: item.unit,
+          categoryId: item.categoryId,
+          markupOverride: item.markupBpOverride === null ? "" : String(item.markupBpOverride / 100),
+          labor: item.laborCents ? dollars(item.laborCents) : "",
+          costSource: item.costSource,
+          manualCost: dollars(item.manualCostCents),
+          notes: item.notes ?? "",
+          links: { homedepot: link("homedepot"), lowes: link("lowes"), menards: link("menards") },
+          prices: item.links.map((l) => ({ retailer: l.retailer, priceCents: l.priceCents, pricedAt: l.pricedAt ? l.pricedAt.toISOString() : null, lastError: l.lastError })),
+          priced: item.priced,
+        }}
+      />
+    </>
+  );
+}

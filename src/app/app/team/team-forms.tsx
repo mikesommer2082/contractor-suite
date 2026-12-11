@@ -14,7 +14,7 @@ const ROLES = [
 export function AddMemberForm() {
   const [state, action] = useActionState(addMemberAction, {});
   return (
-    <form action={action} className="card stack">
+    <form key={JSON.stringify(state.values ?? {})} action={action} className="card stack">
       <h2>Add a user</h2>
       <p className="note">They&apos;ll get an email with a link to set their password. Each added user raises the monthly subscription once billing starts.</p>
       <FormMessage state={state} />

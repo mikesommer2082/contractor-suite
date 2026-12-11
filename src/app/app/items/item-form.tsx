@@ -30,7 +30,8 @@ export function ItemForm({ item, categories, canEdit }: { item: ItemFormData; ca
   const v = (k: string, fallback: string) => (state.error && state.values && k in state.values ? state.values[k] : fallback);
   return (
     <>
-      <form action={action} className="card stack">
+      {/* key: remount after a failed save so selects show what was submitted; React resets them to the first default otherwise */}
+      <form key={JSON.stringify(state.values ?? {})} action={action} className="card stack">
         <input type="hidden" name="id" value={item.id ?? ""} />
         <FormMessage state={state} />
         <div className="grid2">

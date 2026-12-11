@@ -11,7 +11,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <div className="topbar-inner">
           <Link href="/app" className="brand">{user.companyName}</Link>
           <nav>
-            <Link href="/app">Home</Link>
+            <Link href="/app/items">Pricing</Link>
+            <Link href="/app/categories">Categories</Link>
+            <Link href="/app/stores">Stores</Link>
             <Link href="/app/team">Team</Link>
             <Link href="/app/settings">Settings</Link>
           </nav>
