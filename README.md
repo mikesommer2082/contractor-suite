@@ -9,7 +9,11 @@ The Windows PC app (Flask + SQLite) is the blueprint for features and rules.
 
 ## Status
 
-Phase 0 (setup): starter app, MySQL connection, `/api/health` check.
+Phase 1 (accounts): sign-up creates a company and its owner; login/logout;
+password reset, email confirmation and invites by email link; team page with
+Owner / Estimator / Viewer roles; company settings. All company data goes
+through `src/server/*` functions that take a `TenantContext` and filter by its
+`companyId`. Tests in `tests/` prove one company can't read or change another's.
 
 ## Run locally
 
@@ -36,11 +40,21 @@ always-running background workers are not supported. Long work (price
 refreshes) runs on Apify and reports back by webhook, with an hPanel cron job
 as a backup.
 
+## Tests
+
+Tests need a MySQL or MariaDB server. They wipe and rebuild the database named
+by `TEST_DB_NAME` (default `suite_test` on 127.0.0.1, user `suite`, password
+`suitepass`; override with `TEST_DB_HOST`, `TEST_DB_USER`, `TEST_DB_PASSWORD`).
+
+    npm test
+
 ## Database migrations
 
 - Change `src/db/schema.ts`, then `npm run db:generate` to write a migration
   into `drizzle/`. Commit it.
-- `npm run db:migrate` applies pending migrations to the configured database.
+- Pending migrations run automatically when the server starts
+  (`src/instrumentation.ts`), so a deploy updates the database by itself.
+  `npm run db:migrate` does the same by hand.
 
 ## Rules
 

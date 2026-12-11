@@ -1,9 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
+  // Database driver stays a plain Node.js dependency on the server.
+  serverExternalPackages: ["mysql2"],
 };
 
 export default nextConfig;

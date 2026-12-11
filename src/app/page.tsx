@@ -1,9 +1,14 @@
+import Link from "next/link";
+
 export default function Home() {
   return (
-    <main style={{ maxWidth: 720, margin: "64px auto", padding: "0 24px", fontFamily: "system-ui, sans-serif" }}>
-      <h1>Contractor Financial Suite</h1>
-      <p>Pricing, estimates and billing for general contractors, with live local store prices.</p>
-      <p style={{ color: "#666" }}>Coming soon.</p>
+    <main className="page" style={{ maxWidth: 760, paddingTop: 64 }}>
+      <h1 style={{ fontSize: "2rem" }}>Contractor Financial Suite</h1>
+      <p style={{ fontSize: "1.15rem" }}>Pricing, estimates and billing for general contractors, with live prices from your local Home Depot, Lowe&apos;s and Menards.</p>
+      <div className="row" style={{ marginTop: 24 }}>
+        <Link className="btn" href="/signup">Start free trial</Link>
+        <Link className="btn secondary" href="/login">Sign in</Link>
+      </div>
     </main>
   );
 }

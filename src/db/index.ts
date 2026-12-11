@@ -65,3 +65,5 @@ export function connectionRoute() {
 export async function getDb() {
   return drizzle(await getPool(), { schema, mode: "default" });
 }
+
+export type Db = Awaited<ReturnType<typeof getDb>>;
