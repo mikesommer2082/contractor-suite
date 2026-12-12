@@ -3,19 +3,36 @@ import { getDb } from "@/db";
 import { requireContext } from "@/server/session";
 import { listCategories } from "@/server/categories";
 import { can } from "@/server/permissions";
+import Link from "next/link";
 import { ItemForm } from "../item-form";
+import { getItem } from "@/server/items";
+import { formatCents } from "@/lib/money";
 
-export default async function NewItemPage() {
+export default async function NewItemPage({ searchParams }: { searchParams: Promise<{ added?: string; cat?: string; unit?: string }> }) {
   const { ctx } = await requireContext();
   if (!can(ctx.role, "data.edit")) redirect("/app/items");
-  const cats = await listCategories(await getDb(), ctx);
+  const sp = await searchParams;
+  const db = await getDb();
+  const cats = await listCategories(db, ctx);
+  const added = sp.added ? await getItem(db, ctx, Number(sp.added)).catch(() => null) : null;
+  const catId = cats.some((c) => String(c.id) === sp.cat) ? Number(sp.cat) : null;
   return (
     <>
-      <h1>Add item</h1>
+      <div className="row" style={{ justifyContent: "space-between", marginBottom: 12 }}>
+        <h1 style={{ margin: 0 }}>Add item</h1>
+        <Link className="btn secondary" href="/app/items">Done, back to price list</Link>
+      </div>
+      {added ? (
+        <p className="ok" role="status">
+          Added <Link href={`/app/items/${added.id}`}>{added.name}</Link>
+          {added.priced.totalCents !== null ? ` (${formatCents(added.priced.totalCents)} per ${added.unit})` : ""}. Add the next one below.
+        </p>
+      ) : null}
       <ItemForm
+        key={sp.added ?? "first"}
         canEdit
         categories={cats}
-        item={{ id: null, name: "", unit: "ea", categoryId: null, markupOverride: "", labor: "", laborType: "dollars", costSource: "lowest", manualCost: "", notes: "", links: { homedepot: "", lowes: "", menards: "" } }}
+        item={{ id: null, name: "", unit: (sp.unit ?? "ea").slice(0, 30), categoryId: catId, markupOverride: "", labor: "", laborType: "dollars", costSource: "lowest", manualCost: "", notes: "", links: { homedepot: "", lowes: "", menards: "" } }}
       />
     </>
   );

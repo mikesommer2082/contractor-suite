@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getDb } from "@/db";
 import { requireContext } from "@/server/session";
@@ -19,7 +20,10 @@ export default async function ItemPage({ params, searchParams }: { params: Promi
   const link = (r: "homedepot" | "lowes" | "menards") => item.links.find((l) => l.retailer === r)?.url ?? "";
   return (
     <>
-      <h1>{item.name}</h1>
+      <div className="row" style={{ justifyContent: "space-between", marginBottom: 12 }}>
+        <h1 style={{ margin: 0 }}>{item.name}</h1>
+        {can(ctx.role, "data.edit") ? <Link className="btn secondary" href="/app/items/new">+ Add another item</Link> : null}
+      </div>
       {saved ? <p className="ok">Item added.</p> : null}
       <ItemForm
         canEdit={can(ctx.role, "data.edit")}

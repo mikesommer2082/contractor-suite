@@ -74,7 +74,15 @@ export async function saveItemAction(_: FormState, form: FormData): Promise<Form
     return errorState(err, formValues(form));
   }
   revalidatePath("/app/items");
-  if (newId) redirect(`/app/items/${newId}?saved=1`);
+  // After adding, go straight to a fresh form for the next item, keeping category and unit.
+  if (newId) {
+    const next = new URLSearchParams({ added: String(newId) });
+    const cat = field(form, "categoryId");
+    const unit = field(form, "unit").trim();
+    if (cat) next.set("cat", cat);
+    if (unit) next.set("unit", unit);
+    redirect(`/app/items/new?${next}`);
+  }
   return { ok: "Saved." };
 }
 
