@@ -1,5 +1,5 @@
 import {
-  mysqlTable, int, varchar, timestamp, datetime, boolean, mysqlEnum, uniqueIndex, index, char,
+  mysqlTable, int, varchar, timestamp, datetime, boolean, mysqlEnum, uniqueIndex, index, char, date,
 } from "drizzle-orm/mysql-core";
 
 export const ROLES = ["owner", "estimator", "viewer"] as const;
@@ -97,6 +97,13 @@ export const companySettings = mysqlTable("company_settings", {
   zip: varchar("zip", { length: 10 }),
   // Most lookups the company may run per calendar month (spending cap).
   monthlyLookupLimit: int("monthly_lookup_limit").notNull().default(2000),
+  // Company details printed on estimates, and estimate defaults (Phase 3).
+  address: varchar("address", { length: 300 }),
+  phone: varchar("phone", { length: 40 }),
+  email: varchar("email", { length: 254 }),
+  defaultTaxBp: int("default_tax_bp").notNull().default(0),
+  defaultLaborRateCents: int("default_labor_rate_cents"),
+  estimateTerms: varchar("estimate_terms", { length: 2000 }),
 });
 
 // Which store of each retailer a company prices from.
@@ -213,4 +220,76 @@ export const lookups = mysqlTable(
     completedAt: datetime("completed_at"),
   },
   (t) => [index("lookups_company_month_idx").on(t.companyId, t.createdAt), index("lookups_run_idx").on(t.runId)],
+);
+
+// ---------------- Phase 3: customers and estimates ----------------
+
+export const customers = mysqlTable(
+  "customers",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    companyId: int("company_id").notNull().references(() => companies.id, { onDelete: "cascade" }),
+    name: varchar("name", { length: 200 }).notNull(),
+    phone: varchar("phone", { length: 40 }),
+    cellPhone: varchar("cell_phone", { length: 40 }),
+    email: varchar("email", { length: 254 }),
+    address: varchar("address", { length: 300 }),
+    notes: varchar("notes", { length: 1000 }),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (t) => [index("customers_company_name_idx").on(t.companyId, t.name)],
+);
+
+export const ESTIMATE_STATUSES = ["draft", "sent", "accepted", "declined"] as const;
+export type EstimateStatus = (typeof ESTIMATE_STATUSES)[number];
+
+export const estimates = mysqlTable(
+  "estimates",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    companyId: int("company_id").notNull().references(() => companies.id, { onDelete: "cascade" }),
+    // Shown to the customer; counts up per company from 1001.
+    number: int("number").notNull(),
+    customerId: int("customer_id").references(() => customers.id, { onDelete: "set null" }),
+    jobName: varchar("job_name", { length: 200 }),
+    jobAddress: varchar("job_address", { length: 300 }),
+    estimateDate: date("estimate_date", { mode: "string" }).notNull(),
+    status: mysqlEnum("status", ESTIMATE_STATUSES).notNull().default("draft"),
+    // Sales tax on materials only. Basis points: 725 = 7.25%.
+    taxBp: int("tax_bp").notNull().default(0),
+    // Dollars per hour for items whose labor is in hours.
+    laborRateCents: int("labor_rate_cents"),
+    notes: varchar("notes", { length: 2000 }),
+    createdBy: int("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().onUpdateNow().notNull(),
+  },
+  (t) => [uniqueIndex("estimates_company_number_uq").on(t.companyId, t.number), index("estimates_customer_idx").on(t.customerId)],
+);
+
+export const LINE_KINDS = ["item", "custom", "section"] as const;
+export type LineKind = (typeof LINE_KINDS)[number];
+
+// Estimate lines copy the item's prices when added, so a sent estimate doesn't
+// change when store prices move.
+export const estimateLines = mysqlTable(
+  "estimate_lines",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    companyId: int("company_id").notNull().references(() => companies.id, { onDelete: "cascade" }),
+    estimateId: int("estimate_id").notNull().references(() => estimates.id, { onDelete: "cascade" }),
+    position: int("position").notNull(),
+    kind: mysqlEnum("kind", LINE_KINDS).notNull(),
+    itemId: int("item_id").references(() => items.id, { onDelete: "set null" }),
+    description: varchar("description", { length: 300 }).notNull(),
+    unit: varchar("unit", { length: 30 }),
+    // Quantity in thousandths: 1500 = 1.5.
+    qtyX1000: int("qty_x1000").notNull().default(0),
+    // Per unit: material sell price, our cost (never printed), labor dollars, labor hours.
+    materialCents: int("material_cents").notNull().default(0),
+    costCents: int("cost_cents"),
+    laborCents: int("labor_cents").notNull().default(0),
+    laborHoursX100: int("labor_hours_x100"),
+  },
+  (t) => [index("estimate_lines_estimate_idx").on(t.estimateId, t.position)],
 );
