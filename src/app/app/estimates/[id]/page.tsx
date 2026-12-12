@@ -4,6 +4,7 @@ import { requireContext } from "@/server/session";
 import { getEstimate } from "@/server/estimates";
 import { listCustomers } from "@/server/customers";
 import { listItems } from "@/server/items";
+import { listCategories } from "@/server/categories";
 import { can } from "@/server/permissions";
 import { NotFoundError } from "@/server/errors";
 import { EstimateEditor } from "./estimate-editor";
@@ -19,7 +20,7 @@ export default async function EstimatePage({ params }: { params: Promise<{ id: s
     if (err instanceof NotFoundError) notFound();
     throw err;
   }
-  const [custs, items] = await Promise.all([listCustomers(db, ctx), listItems(db, ctx)]);
+  const [custs, items, cats] = await Promise.all([listCustomers(db, ctx), listItems(db, ctx), listCategories(db, ctx)]);
   const { estimate, lines } = data;
   return (
     <EstimateEditor
@@ -41,6 +42,7 @@ export default async function EstimatePage({ params }: { params: Promise<{ id: s
           materialCents: l.materialCents, costCents: l.costCents, laborCents: l.laborCents, laborHoursX100: l.laborHoursX100,
         })),
       }}
+      categories={cats.map((c) => ({ id: c.id, name: c.name, markupBp: c.markupBp }))}
       customers={custs.map((c) => ({ id: c.id, name: c.name, phone: c.cellPhone || c.phone || "", address: c.address ?? "" }))}
       items={items.map((i) => ({
         id: i.id, name: i.name, unit: i.unit, categoryName: i.categoryName,

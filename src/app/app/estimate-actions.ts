@@ -10,6 +10,8 @@ import { createEstimate, deleteEstimate, duplicateEstimate, saveEstimate, type E
 import { saveCompanyProfile } from "@/server/company";
 import { parseDollars, parsePercent } from "@/lib/money";
 import { UserError } from "@/server/errors";
+import { createItem, getItem } from "@/server/items";
+import { parseHours } from "@/lib/money";
 
 function customerInput(form: FormData): CustomerInput {
   return {
@@ -94,4 +96,45 @@ export async function saveCompanyProfileAction(_: FormState, form: FormData): Pr
   }
   revalidatePath("/app/settings");
   return { ok: "Saved." };
+}
+
+export type NewItemFields = { name: string; unit: string; categoryId: string; cost: string; labor: string; laborType: string; link: string };
+export type NewItemResult = {
+  error?: string;
+  item?: { id: number; name: string; unit: string; categoryName: string | null; sellCents: number | null; costCents: number | null; laborCents: number; laborHoursX100: number | null };
+};
+
+// Adds an item to the pricing database from inside an estimate and returns it priced.
+export async function createItemFromEstimateAction(f: NewItemFields): Promise<NewItemResult> {
+  const { ctx } = await requireContext();
+  try {
+    let cost: number | null, labor: number | null = null, hours: number | null = null;
+    try { cost = parseDollars(f.cost); } catch { throw new UserError("Cost must be a dollar amount."); }
+    if (f.laborType === "hours") {
+      try { hours = parseHours(f.labor); } catch { throw new UserError("Labor hours must be a number like 0.25."); }
+    } else {
+      try { labor = parseDollars(f.labor); } catch { throw new UserError("Labor must be a dollar amount."); }
+    }
+    const link = f.link.trim();
+    if (cost === null && !link) throw new UserError("Enter your cost, or paste a store link so the price can be looked up.");
+    const { retailerFromUrl } = await import("@/lib/retailers");
+    const retailer = link ? retailerFromUrl(link) : null;
+    if (link && !retailer) throw new UserError("The link must be a Home Depot, Lowe's or Menards product page.");
+    const db = await getDb();
+    const id = await createItem(db, ctx, {
+      name: f.name, unit: f.unit, categoryId: Number(f.categoryId) || null, markupBpOverride: null,
+      laborCents: labor ?? 0, laborHoursX100: hours, costSource: cost !== null ? "manual" : "lowest", manualCostCents: cost,
+      notes: "", links: retailer ? { [retailer]: link } : {},
+    });
+    const it = await getItem(db, ctx, id);
+    revalidatePath("/app/items");
+    return {
+      item: {
+        id: it.id, name: it.name, unit: it.unit, categoryName: it.categoryName, sellCents: it.priced.sellCents,
+        costCents: it.priced.costCents, laborCents: it.priced.laborCents, laborHoursX100: it.priced.laborHoursX100,
+      },
+    };
+  } catch (err) {
+    return { error: errorState(err).error };
+  }
 }

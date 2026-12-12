@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { saveEstimateAction, deleteEstimateAction, duplicateEstimateAction } from "../../estimate-actions";
+import { saveEstimateAction, deleteEstimateAction, duplicateEstimateAction, createItemFromEstimateAction, type NewItemFields } from "../../estimate-actions";
 import { estimateTotals, formatQty, lineTotals, parseQty, STATUS_LABEL } from "@/lib/estimate";
 import { formatCents, formatHours, formatPercentBp, parseDollars, parseHours, parsePercent } from "@/lib/money";
 import { ESTIMATE_STATUSES, type LineKind } from "@/db/schema";
@@ -34,6 +34,7 @@ type Props = {
   };
   customers: CustomerOpt[];
   items: ItemOpt[];
+  categories: { id: number; name: string; markupBp: number }[];
 };
 
 const dollars = (c: number | null) => (c === null ? "" : (c / 100).toFixed(2));
@@ -69,7 +70,11 @@ function matches(items: ItemOpt[], text: string) {
   return items.filter((it) => { const n = `${it.name} ${it.categoryName ?? ""}`.toLowerCase(); return words.every((w) => n.includes(w)); }).slice(0, 8);
 }
 
-export function EstimateEditor({ canEdit, estimate, customers: initialCustomers, items }: Props) {
+export function EstimateEditor({ canEdit, estimate, customers: initialCustomers, items: initialItems, categories }: Props) {
+  const [items, setItems] = useState(initialItems);
+  const [newItem, setNewItem] = useState<NewItemFields | null>(null);
+  const [newItemError, setNewItemError] = useState("");
+  const [newItemBusy, setNewItemBusy] = useState(false);
   const [customers, setCustomers] = useState(initialCustomers);
   const [customerId, setCustomerId] = useState(estimate.customerId ? String(estimate.customerId) : "");
   const [newCust, setNewCust] = useState({ name: "", phone: "", cellPhone: "", email: "", address: "", notes: "" });
@@ -188,6 +193,28 @@ export function EstimateEditor({ canEdit, estimate, customers: initialCustomers,
     setSearch("");
     setHighlight(0);
   };
+  const openNewItem = (name: string) => {
+    setNewItem({ name, unit: "ea", categoryId: "", cost: "", labor: "", laborType: "dollars", link: "" });
+    setNewItemError("");
+    setSearch("");
+  };
+  async function saveNewItem() {
+    if (!newItem) return;
+    setNewItemBusy(true);
+    setNewItemError("");
+    try {
+      const r = await createItemFromEstimateAction(newItem);
+      if (r.error || !r.item) { setNewItemError(r.error ?? "Couldn't add the item."); return; }
+      const it = r.item;
+      setItems((list) => [...list, it].sort((a, b) => a.name.localeCompare(b.name)));
+      addItem(it);
+      setNewItem(null);
+    } catch {
+      setNewItemError("Couldn't reach the site. Try again.");
+    } finally {
+      setNewItemBusy(false);
+    }
+  }
   const addCustom = (description = "") => add({ kind: "custom", itemId: null, description, unit: "ea", qty: "1", material: "", costCents: null, labor: "", hours: "" });
   const addSection = () => add({ kind: "section", itemId: null, description: "New section", unit: "", qty: "", material: "", costCents: null, labor: "", hours: "" });
 
@@ -372,6 +399,45 @@ export function EstimateEditor({ canEdit, estimate, customers: initialCustomers,
               <button type="button" className="btn small secondary" onClick={() => addCustom()}>+ Custom line</button>
               <button type="button" className="btn small secondary" onClick={addSection}>+ Section heading</button>
             </div>
+            {newItem ? (
+              <div className="card stack" style={{ background: "#f8fafc", marginTop: 12, marginBottom: 0 }}>
+                <strong>New item for the pricing database</strong>
+                {newItemError ? <p className="error" role="alert">{newItemError}</p> : null}
+                <div className="grid2">
+                  <div><label htmlFor="ni-name">Item name</label><input id="ni-name" value={newItem.name} onChange={(e) => setNewItem({ ...newItem, name: e.target.value })} /></div>
+                  <div className="grid2">
+                    <div><label htmlFor="ni-unit">Unit</label><input id="ni-unit" value={newItem.unit} onChange={(e) => setNewItem({ ...newItem, unit: e.target.value })} /></div>
+                    <div>
+                      <label htmlFor="ni-cat">Category</label>
+                      <select id="ni-cat" value={newItem.categoryId} onChange={(e) => setNewItem({ ...newItem, categoryId: e.target.value })}>
+                        <option value="">No category</option>
+                        {categories.map((c) => <option key={c.id} value={c.id}>{c.name} ({formatPercentBp(c.markupBp)})</option>)}
+                      </select>
+                    </div>
+                  </div>
+                  <div><label htmlFor="ni-cost">Your cost per unit ($)</label><input id="ni-cost" inputMode="decimal" value={newItem.cost} onChange={(e) => setNewItem({ ...newItem, cost: e.target.value })} autoFocus /></div>
+                  <div>
+                    <label htmlFor="ni-labor">Labor per unit</label>
+                    <div className="row" style={{ flexWrap: "nowrap" }}>
+                      <input id="ni-labor" inputMode="decimal" value={newItem.labor} onChange={(e) => setNewItem({ ...newItem, labor: e.target.value })} placeholder="0" />
+                      <select aria-label="Labor is in" value={newItem.laborType} onChange={(e) => setNewItem({ ...newItem, laborType: e.target.value })} style={{ width: "auto" }}>
+                        <option value="dollars">dollars ($)</option>
+                        <option value="hours">hours</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+                <div>
+                  <label htmlFor="ni-link">Store product link (optional)</label>
+                  <input id="ni-link" type="url" value={newItem.link} onChange={(e) => setNewItem({ ...newItem, link: e.target.value })} placeholder="Home Depot, Lowe's or Menards page, for price refreshes later" />
+                </div>
+                <p className="note" style={{ margin: 0 }}>The category&apos;s markup is added to your cost to get the price on the estimate.</p>
+                <div className="row">
+                  <button type="button" className="btn" disabled={newItemBusy} onClick={() => void saveNewItem()}>{newItemBusy ? "Adding…" : "Add to database and estimate"}</button>
+                  <button type="button" className="btn secondary" onClick={() => setNewItem(null)}>Cancel</button>
+                </div>
+              </div>
+            ) : null}
             {search.trim() ? (
               <div className="card" role="listbox" style={{ position: "absolute", left: 12, right: 12, zIndex: 5, padding: 4, marginTop: 4, boxShadow: "0 6px 20px rgba(0,0,0,.12)" }}>
                 {found.map((it, i) => (
@@ -385,8 +451,9 @@ export function EstimateEditor({ canEdit, estimate, customers: initialCustomers,
                   style={{ padding: "8px 10px", borderRadius: 6, cursor: "pointer", background: highlight === found.length ? "#e8edf5" : undefined }}>
                   Add &ldquo;{search.trim()}&rdquo; to this estimate only
                 </div>
-                <div style={{ padding: "8px 10px" }} className="note">
-                  Not in your database? <a href={`/app/items/new`} target="_blank" rel="noreferrer">Add it to the pricing database</a>, then reload this page.
+                <div role="option" aria-selected={false} onMouseDown={(e) => { e.preventDefault(); openNewItem(search.trim()); }}
+                  style={{ padding: "8px 10px", borderRadius: 6, cursor: "pointer" }}>
+                  <strong>+ Add &ldquo;{search.trim()}&rdquo; to the pricing database</strong> <span className="note">(saved for future estimates)</span>
                 </div>
               </div>
             ) : null}
