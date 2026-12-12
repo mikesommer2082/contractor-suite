@@ -5,6 +5,7 @@ import { listItems } from "@/server/items";
 import { listCategories } from "@/server/categories";
 import { can } from "@/server/permissions";
 import { ItemsTable } from "./items-table";
+import { PricingViews } from "@/components/pricing-views";
 
 export default async function ItemsPage({ searchParams }: { searchParams: Promise<{ q?: string; cat?: string }> }) {
   const { ctx } = await requireContext();
@@ -16,10 +17,12 @@ export default async function ItemsPage({ searchParams }: { searchParams: Promis
   return (
     <>
       <div className="row" style={{ justifyContent: "space-between", marginBottom: 12 }}>
-        <h1 style={{ margin: 0 }}>Pricing database</h1>
+        <div className="row" style={{ gap: 16 }}>
+          <h1 style={{ margin: 0 }}>Pricing database</h1>
+          <PricingViews current="list" />
+        </div>
         <div className="row">
           {edit ? <Link className="btn" href="/app/items/new">Add item</Link> : null}
-          <Link className="btn secondary" href="/app/items/manage">Item manager</Link>
           {edit ? <Link className="btn secondary" href="/app/items/import">Import</Link> : null}
           <a className="btn secondary" href="/api/items/export">Export CSV</a>
         </div>

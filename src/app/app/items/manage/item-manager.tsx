@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { PricingViews } from "@/components/pricing-views";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { saveManagerRowsAction, deleteItemsAction, type ManagerRow } from "../../pricing-actions";
@@ -102,9 +102,9 @@ export function ItemManager({ items, categories, canEdit }: { items: ManagerItem
     // Wider than the normal page so more columns fit on a desktop screen.
     <div style={{ position: "relative", left: "50%", transform: "translateX(-50%)", width: "min(1600px, calc(100vw - 32px))" }}>
       <div className="row" style={{ justifyContent: "space-between", marginBottom: 12 }}>
-        <h1 style={{ margin: 0 }}>Item manager</h1>
-        <div className="row">
-          <Link className="btn secondary" href="/app/items">Back to price list</Link>
+        <div className="row" style={{ gap: 16 }}>
+          <h1 style={{ margin: 0 }}>Pricing database</h1>
+          <PricingViews current="edit" />
         </div>
       </div>
       <p className="note" style={{ marginTop: -6 }}>Edit any cell, then click Save changes. Changed rows are highlighted. Prices are refreshed from the price list page.</p>
