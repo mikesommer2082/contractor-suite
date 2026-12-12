@@ -14,6 +14,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             <Link href="/app/estimates">Estimates</Link>
             <Link href="/app/customers">Customers</Link>
             <Link href="/app/items">Pricing</Link>
+            <Link href="/app/items/manage">Item manager</Link>
             <Link href="/app/categories">Categories</Link>
             <Link href="/app/stores">Stores</Link>
             <Link href="/app/team">Team</Link>

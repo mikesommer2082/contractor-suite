@@ -19,6 +19,7 @@ export default async function ItemsPage({ searchParams }: { searchParams: Promis
         <h1 style={{ margin: 0 }}>Pricing database</h1>
         <div className="row">
           {edit ? <Link className="btn" href="/app/items/new">Add item</Link> : null}
+          <Link className="btn secondary" href="/app/items/manage">Item manager</Link>
           {edit ? <Link className="btn secondary" href="/app/items/import">Import</Link> : null}
           <a className="btn secondary" href="/api/items/export">Export CSV</a>
         </div>

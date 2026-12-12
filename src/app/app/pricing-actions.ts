@@ -182,3 +182,48 @@ export async function importAction(_: (FormState & { result?: ImportResult }) | 
     return errorState(err);
   }
 }
+
+// ---------- Item manager: save many rows at once ----------
+
+export type ManagerRow = {
+  key: string;
+  id: number | null;
+  name: string; unit: string; categoryId: string; costSource: string; manualCost: string; markupOverride: string;
+  labor: string; laborType: string; notes: string; homedepot: string; lowes: string; menards: string;
+};
+
+export async function saveManagerRowsAction(rows: ManagerRow[]): Promise<{ key: string; id?: number; error?: string }[]> {
+  const { ctx } = await requireContext();
+  const db = await getDb();
+  const out: { key: string; id?: number; error?: string }[] = [];
+  for (const r of rows.slice(0, 500)) {
+    const form = new FormData();
+    for (const [k, v] of Object.entries(r)) if (typeof v === "string") form.set(k, v);
+    for (const ret of RETAILERS) form.set(`link_${ret}`, r[ret]);
+    try {
+      const input = itemInput(form);
+      if (r.id) {
+        await updateItem(db, ctx, r.id, input);
+        out.push({ key: r.key, id: r.id });
+      } else {
+        out.push({ key: r.key, id: await createItem(db, ctx, input) });
+      }
+    } catch (err) {
+      out.push({ key: r.key, error: errorState(err).error });
+    }
+  }
+  revalidatePath("/app/items");
+  return out;
+}
+
+export async function deleteItemsAction(ids: number[]): Promise<FormState> {
+  const { ctx } = await requireContext();
+  const db = await getDb();
+  try {
+    for (const id of ids.slice(0, 1000)) await deleteItem(db, ctx, id);
+  } catch (err) {
+    return errorState(err);
+  }
+  revalidatePath("/app/items");
+  return { ok: `Deleted ${ids.length} item${ids.length === 1 ? "" : "s"}.` };
+}

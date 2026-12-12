@@ -1,0 +1,35 @@
+import { getDb } from "@/db";
+import { requireContext } from "@/server/session";
+import { listItems } from "@/server/items";
+import { listCategories } from "@/server/categories";
+import { can } from "@/server/permissions";
+import { ItemManager, type ManagerItem } from "./item-manager";
+
+const d = (c: number | null) => (c === null ? "" : (c / 100).toFixed(2));
+
+export default async function ItemManagerPage() {
+  const { ctx } = await requireContext();
+  const db = await getDb();
+  const [list, cats] = await Promise.all([listItems(db, ctx), listCategories(db, ctx)]);
+  const items: ManagerItem[] = list.map((i) => {
+    const link = (r: string) => i.links.find((l) => l.retailer === r)?.url ?? "";
+    return {
+      id: i.id,
+      name: i.name,
+      unit: i.unit,
+      categoryId: i.categoryId ? String(i.categoryId) : "",
+      costSource: i.costSource,
+      manualCost: d(i.manualCostCents),
+      markupOverride: i.markupBpOverride === null ? "" : String(i.markupBpOverride / 100),
+      labor: i.laborHoursX100 !== null ? String(i.laborHoursX100 / 100) : i.laborCents ? d(i.laborCents) : "",
+      laborType: i.laborHoursX100 !== null ? "hours" : "dollars",
+      notes: i.notes ?? "",
+      homedepot: link("homedepot"),
+      lowes: link("lowes"),
+      menards: link("menards"),
+      costCents: i.priced.costCents,
+      sellCents: i.priced.sellCents,
+    };
+  });
+  return <ItemManager items={items} categories={cats.map((c) => ({ id: c.id, name: c.name, markupBp: c.markupBp }))} canEdit={can(ctx.role, "data.edit")} />;
+}
