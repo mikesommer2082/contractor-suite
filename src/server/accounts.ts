@@ -156,7 +156,7 @@ export async function sendVerification(db: Db, userId: number): Promise<boolean>
   const token = await issueToken(db, userId, "verify", VERIFY_HOURS);
   return sendMail(
     u.email,
-    "Confirm your email for Contractor Financial Suite",
+    "Confirm your email for Bidwell",
     `Hi ${u.name},\n\nConfirm your email address by opening this link:\n${appUrl(`/verify-email?token=${token}`)}\n\nThe link works for ${VERIFY_HOURS} hours.`,
   );
 }
@@ -175,7 +175,7 @@ export async function requestPasswordReset(db: Db, email: string): Promise<void>
   const token = await issueToken(db, u.id, "reset", RESET_HOURS);
   await sendMail(
     u.email,
-    "Reset your Contractor Financial Suite password",
+    "Reset your Bidwell password",
     `Hi ${u.name},\n\nSomeone asked to reset your password. If it was you, open this link:\n${appUrl(`/reset-password?token=${token}`)}\n\nThe link works for ${RESET_HOURS} hours. If you didn't ask, ignore this email.`,
   );
 }
@@ -207,6 +207,6 @@ export async function sendInvite(db: Db, userId: number, companyName: string, in
   return sendMail(
     u.email,
     `${invitedBy} added you to ${companyName}`,
-    `Hi ${u.name},\n\n${invitedBy} added you to ${companyName} on Contractor Financial Suite.\nSet your password and sign in here:\n${appUrl(`/accept-invite?token=${token}`)}\n\nThe link works for ${INVITE_DAYS} days.`,
+    `Hi ${u.name},\n\n${invitedBy} added you to ${companyName} on Bidwell.\nSet your password and sign in here:\n${appUrl(`/accept-invite?token=${token}`)}\n\nThe link works for ${INVITE_DAYS} days.`,
   );
 }

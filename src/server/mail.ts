@@ -1,4 +1,5 @@
 import nodemailer from "nodemailer";
+import { BRAND } from "@/lib/brand";
 
 // Sends email through the SMTP mailbox set in the environment
 // (SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, MAIL_FROM).
@@ -20,7 +21,10 @@ export async function sendMail(to: string, subject: string, text: string): Promi
     secure: port === 465,
     auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
   });
-  await transport.sendMail({ from: process.env.MAIL_FROM || process.env.SMTP_USER, to, subject, text });
+  const address = process.env.MAIL_FROM || process.env.SMTP_USER || "";
+  // Show the product name as the sender unless MAIL_FROM already has one ("Name <addr>").
+  const from = address.includes("<") ? address : { name: BRAND.name, address };
+  await transport.sendMail({ from, to, subject, text });
   return true;
 }
 
