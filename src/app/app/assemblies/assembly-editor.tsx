@@ -151,7 +151,9 @@ export function AssemblyEditor({ canEdit, items, assembly }: Props) {
         </div>
       </div>
 
-      <div className="card" style={{ padding: 0, overflowX: "auto" }}>
+      <div className="card" style={{ padding: 0 }}>
+        {/* Only the table scrolls sideways, so the search suggestions below aren't cut off. */}
+        <div style={{ overflowX: "auto", borderRadius: "12px 12px 0 0" }}>
         <table style={{ minWidth: 640 }}>
           <thead>
             <tr>
@@ -200,6 +202,7 @@ export function AssemblyEditor({ canEdit, items, assembly }: Props) {
             })}
           </tbody>
         </table>
+        </div>
         {canEdit ? (
           <div style={{ padding: 12, borderTop: "1px solid var(--line)", position: "relative" }}>
             <input
@@ -216,7 +219,7 @@ export function AssemblyEditor({ canEdit, items, assembly }: Props) {
               }}
             />
             {search.trim() ? (
-              <div className="card" role="listbox" style={{ position: "absolute", left: 12, right: 12, zIndex: 5, padding: 4, marginTop: 4, boxShadow: "0 6px 20px rgba(0,0,0,.12)" }}>
+              <div className="card" role="listbox" style={{ position: "absolute", left: 12, right: 12, zIndex: 20, padding: 4, marginTop: 4, maxHeight: 360, overflowY: "auto", boxShadow: "0 6px 20px rgba(0,0,0,.12)" }}>
                 {found.length === 0 ? (
                   <div className="note" style={{ padding: "8px 10px" }}>No items match. <Link href="/app/items/new">Add it to the pricing database</Link> first.</div>
                 ) : found.map((it, i) => (

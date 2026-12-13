@@ -368,7 +368,9 @@ export function EstimateEditor({ canEdit, estimate, customers: initialCustomers,
         </div>
       </div>
 
-      <div className="card" style={{ padding: 0, overflowX: "auto" }}>
+      <div className="card" style={{ padding: 0 }}>
+        {/* Only the table scrolls sideways, so the search suggestions below aren't cut off. */}
+        <div style={{ overflowX: "auto", borderRadius: "12px 12px 0 0" }}>
         <table style={{ minWidth: 760 }}>
           <thead>
             <tr>
@@ -440,6 +442,7 @@ export function EstimateEditor({ canEdit, estimate, customers: initialCustomers,
             })}
           </tbody>
         </table>
+        </div>
         {canEdit ? (
           <div style={{ padding: 12, borderTop: "1px solid var(--line)", position: "relative" }}>
             <div className="row">
@@ -504,7 +507,7 @@ export function EstimateEditor({ canEdit, estimate, customers: initialCustomers,
               </div>
             ) : null}
             {search.trim() ? (
-              <div className="card" role="listbox" style={{ position: "absolute", left: 12, right: 12, zIndex: 5, padding: 4, marginTop: 4, boxShadow: "0 6px 20px rgba(0,0,0,.12)" }}>
+              <div className="card" role="listbox" style={{ position: "absolute", left: 12, right: 12, zIndex: 20, padding: 4, marginTop: 4, maxHeight: 360, overflowY: "auto", boxShadow: "0 6px 20px rgba(0,0,0,.12)" }}>
                 {found.map((f, i) => (
                   <div key={f.type === "assembly" ? `a${f.a.id}` : f.it.id} role="option" aria-selected={i === highlight} onMouseDown={(e) => { e.preventDefault(); pick(f); }} onMouseEnter={() => setHighlight(i)}
                     style={{ padding: "8px 10px", borderRadius: 6, cursor: "pointer", background: i === highlight ? "var(--brand-soft)" : undefined, display: "flex", justifyContent: "space-between", gap: 12 }}>
