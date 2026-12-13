@@ -6,7 +6,7 @@ import { getDb } from "@/db";
 import { requireContext } from "@/server/session";
 import { errorState, field, type FormState } from "@/server/form";
 import { createItem, deleteItem, moveItemsToCategory, updateItem, type ItemInput } from "@/server/items";
-import { createCategory, deleteCategory, updateCategory } from "@/server/categories";
+import { createCategory, deleteCategory, listCategories, updateCategory } from "@/server/categories";
 import { saveStoreSettings, setMonthlyLookupLimit } from "@/server/stores";
 import { planRefresh, startRefresh, type RefreshPlan } from "@/server/refresh";
 import { importCsv, type ImportResult } from "@/server/import-export";
@@ -241,4 +241,22 @@ export async function deleteItemsAction(ids: number[]): Promise<FormState> {
   }
   revalidatePath("/app/items");
   return { ok: `Deleted ${ids.length} item${ids.length === 1 ? "" : "s"}.` };
+}
+
+// Adds a category or sub-category from a dropdown's "+ New…" choice.
+export async function createCategoryInlineAction(input: { name: string; markup: string; parentId: number | null }): Promise<{
+  error?: string; category?: { id: number; name: string; parentId: number | null; markupBp: number };
+}> {
+  const { ctx } = await requireContext();
+  try {
+    let markupBp: number | null;
+    try { markupBp = parsePercent(input.markup); } catch { throw new UserError("Markup must be a percentage like 25."); }
+    const db = await getDb();
+    const id = await createCategory(db, ctx, { name: input.name, markupBp, parentId: input.parentId });
+    const c = (await listCategories(db, ctx)).find((x) => x.id === id)!;
+    revalidatePath("/app/categories");
+    return { category: { id: c.id, name: c.name, parentId: c.parentId, markupBp: c.markupBp } };
+  } catch (err) {
+    return { error: errorState(err).error };
+  }
 }

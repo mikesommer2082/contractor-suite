@@ -7,6 +7,7 @@ import { FormMessage, SubmitButton } from "@/components/forms";
 import { RETAILER_LABEL } from "@/lib/retailers";
 import { formatCents, formatHours, formatPercentBp } from "@/lib/money";
 import type { Retailer } from "@/db/schema";
+import { CategoryPicker, type PickerCategory } from "@/components/category-picker";
 
 export type ItemFormData = {
   id: number | null;
@@ -26,7 +27,7 @@ export type ItemFormData = {
 
 const RETAILERS: Retailer[] = ["homedepot", "lowes", "menards"];
 
-export function ItemForm({ item, categories, canEdit }: { item: ItemFormData; categories: { id: number; name: string; markupBp: number }[]; canEdit: boolean }) {
+export function ItemForm({ item, categories, canEdit }: { item: ItemFormData; categories: PickerCategory[]; canEdit: boolean }) {
   const [state, action] = useActionState(saveItemAction, {});
   const v = (k: string, fallback: string) => (state.error && state.values && k in state.values ? state.values[k] : fallback);
   return (
@@ -47,12 +48,8 @@ export function ItemForm({ item, categories, canEdit }: { item: ItemFormData; ca
         </div>
         <div className="grid2">
           <div>
-            <label htmlFor="categoryId">Category</label>
-            <select id="categoryId" name="categoryId" defaultValue={v("categoryId", item.categoryId ? String(item.categoryId) : "")} disabled={!canEdit}>
-              <option value="">No category</option>
-              {categories.map((c) => <option key={c.id} value={c.id}>{c.name} ({formatPercentBp(c.markupBp)})</option>)}
-            </select>
-            <p className="note" style={{ margin: "4px 0 0" }}><Link href="/app/categories">Manage categories</Link></p>
+            <CategoryPicker categories={categories} defaultId={v("categoryId", item.categoryId ? String(item.categoryId) : "")} disabled={!canEdit} />
+            <p className="note" style={{ margin: "4px 0 0" }}><Link href="/app/categories">Manage categories and their order</Link></p>
           </div>
           <div>
             <label htmlFor="markupOverride">Markup override (%)</label>
