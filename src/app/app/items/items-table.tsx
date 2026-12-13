@@ -18,7 +18,7 @@ type Row = {
   markupBp: number;
   sellCents: number | null;
   laborCents: number;
-  laborHoursX100: number | null;
+  laborHoursX10000: number | null;
   totalCents: number | null;
   links: { retailer: Retailer; priceCents: number | null; unitPriceCents: number | null; packQtyX1000: number | null; sku: string | null; pricedAt: string | null; lastError: string | null; url: string }[];
 };
@@ -180,10 +180,10 @@ export function ItemsTable({ items, categories, canEdit, filtered }: { items: Ro
                 <td style={{ textAlign: "right" }}>{formatCents(i.costCents)}</td>
                 <td className="hide-sm" style={{ textAlign: "right" }}>{formatPercentBp(i.markupBp)}</td>
                 <td style={{ textAlign: "right" }}>{formatCents(i.sellCents)}</td>
-                <td className="hide-sm" style={{ textAlign: "right" }}>{i.laborHoursX100 !== null ? formatHours(i.laborHoursX100) : i.laborCents ? formatCents(i.laborCents) : ""}</td>
+                <td className="hide-sm" style={{ textAlign: "right" }}>{i.laborHoursX10000 !== null ? formatHours(i.laborHoursX10000) : i.laborCents ? formatCents(i.laborCents) : ""}</td>
                 <td style={{ textAlign: "right", fontWeight: 700 }}>
                   {formatCents(i.totalCents)}
-                  {i.laborHoursX100 ? <div className="note" style={{ fontSize: ".75rem", fontWeight: 400 }}>+ {formatHours(i.laborHoursX100)}</div> : null}
+                  {i.laborHoursX10000 ? <div className="note" style={{ fontSize: ".75rem", fontWeight: 400 }}>+ {formatHours(i.laborHoursX10000)}</div> : null}
                 </td>
               </tr>
               )];

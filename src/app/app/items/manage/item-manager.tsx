@@ -13,7 +13,7 @@ type Field = keyof Omit<ManagerRow, "key" | "id">;
 let seq = 1;
 const blank = (): Row => ({
   key: `new-${seq++}`, id: null, name: "", unit: "ea", categoryId: "", costSource: "manual", manualCost: "", markupOverride: "",
-  labor: "", laborType: "dollars", notes: "", homedepot: "", lowes: "", menards: "", pack_homedepot: "", pack_lowes: "", pack_menards: "", sku_homedepot: "", sku_lowes: "", sku_menards: "", costCents: null, sellCents: null, dirty: true,
+  labor: "", laborType: "hours", notes: "", homedepot: "", lowes: "", menards: "", pack_homedepot: "", pack_lowes: "", pack_menards: "", sku_homedepot: "", sku_lowes: "", sku_menards: "", costCents: null, sellCents: null, dirty: true,
 });
 
 export function ItemManager({ items, categories, canEdit }: { items: ManagerItem[]; categories: { id: number; name: string; markupBp: number }[]; canEdit: boolean }) {

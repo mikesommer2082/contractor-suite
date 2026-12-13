@@ -41,13 +41,13 @@ export function priceItem(input: {
   markupBpOverride: number | null;
   categoryMarkupBp: number | null;
   laborCents: number;
-  laborHoursX100?: number | null;
+  laborHoursX10000?: number | null;
   laborRateCents?: number | null;
 }) {
-  const hours = input.laborHoursX100 ?? null;
+  const hours = input.laborHoursX10000 ?? null;
   // Hours become dollars only when a labor rate is known (in an estimate).
   const laborCents =
-    hours === null ? input.laborCents : input.laborRateCents == null ? 0 : Math.round((hours * input.laborRateCents) / 100);
+    hours === null ? input.laborCents : input.laborRateCents == null ? 0 : Math.round((hours * input.laborRateCents) / 10000);
   const cost = itemCost(input.costSource, input.prices, input.manualCostCents);
   const markupBp = effectiveMarkupBp(input.markupBpOverride, input.categoryMarkupBp);
   const sell = sellCents(cost.cents, markupBp);
@@ -57,7 +57,7 @@ export function priceItem(input: {
     markupBp,
     sellCents: sell,
     laborCents,
-    laborHoursX100: hours,
+    laborHoursX10000: hours,
     totalCents: sell === null ? (laborCents ? laborCents : null) : sell + laborCents,
   };
 }

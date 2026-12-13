@@ -52,11 +52,11 @@ export function AssemblyEditor({ canEdit, items, assembly }: Props) {
   }, [items, search]);
 
   const safe = (f: () => number | null) => { try { return f() ?? 0; } catch { return 0; } };
-  const extraLabor = laborType === "hours" ? { laborCents: 0, laborHoursX100: safe(() => parseHours(labor)) || null } : { laborCents: safe(() => parseDollars(labor)), laborHoursX100: null };
+  const extraLabor = laborType === "hours" ? { laborCents: 0, laborHoursX10000: safe(() => parseHours(labor)) || null } : { laborCents: safe(() => parseDollars(labor)), laborHoursX10000: null };
   const components = rows.flatMap((r) => {
     const it = itemById.get(r.itemId);
     if (!it) return [];
-    return [{ itemId: it.id, name: it.name, unit: it.unit, qtyX1000: safe(() => parseQty(r.qty)), sellCents: it.sellCents, costCents: it.costCents, laborCents: it.laborCents, laborHoursX100: it.laborHoursX100 }];
+    return [{ itemId: it.id, name: it.name, unit: it.unit, qtyX1000: safe(() => parseQty(r.qty)), sellCents: it.sellCents, costCents: it.costCents, laborCents: it.laborCents, laborHoursX10000: it.laborHoursX10000 }];
   });
   const price = priceAssembly(extraLabor, components);
 
@@ -81,12 +81,12 @@ export function AssemblyEditor({ canEdit, items, assembly }: Props) {
 
   async function save() {
     setMessage({});
-    let laborCents = 0, laborHoursX100: number | null = null;
+    let laborCents = 0, laborHoursX10000: number | null = null;
     try {
-      if (laborType === "hours") laborHoursX100 = parseHours(labor) ?? 0;
+      if (laborType === "hours") laborHoursX10000 = parseHours(labor);
       else laborCents = parseDollars(labor) ?? 0;
     } catch {
-      setMessage({ error: laborType === "hours" ? "Extra labor hours must be a number like 0.5." : "Extra labor must be a dollar amount." });
+      setMessage({ error: laborType === "hours" ? "Extra labor hours must be a number like 0.5 (up to 4 decimal places)." : "Extra labor must be a dollar amount." });
       return;
     }
     const comps: { itemId: number; qtyX1000: number }[] = [];
@@ -98,7 +98,7 @@ export function AssemblyEditor({ canEdit, items, assembly }: Props) {
     }
     setBusy(true);
     try {
-      const res = await saveAssemblyAction(assembly.id, { name, unit, laborCents, laborHoursX100, notes, components: comps });
+      const res = await saveAssemblyAction(assembly.id, { name, unit, laborCents, laborHoursX10000, notes, components: comps });
       if (res.error) setMessage({ error: res.error });
       else if (!assembly.id && res.id) router.push(`/app/assemblies/${res.id}`);
       else { setMessage({ ok: "Saved." }); router.refresh(); }
@@ -175,8 +175,8 @@ export function AssemblyEditor({ canEdit, items, assembly }: Props) {
                 <tr key={r.key}>
                   <td style={cell}>
                     {it ? it.name : <span className="note">Item was deleted</span>}
-                    {it && (it.laborCents || it.laborHoursX100) ? (
-                      <div className="note" style={{ fontSize: ".75rem" }}>labor {it.laborHoursX100 !== null ? formatHours(it.laborHoursX100) : formatCents(it.laborCents)} ea</div>
+                    {it && (it.laborCents || it.laborHoursX10000) ? (
+                      <div className="note" style={{ fontSize: ".75rem" }}>labor {it.laborHoursX10000 !== null ? formatHours(it.laborHoursX10000) : formatCents(it.laborCents)} ea</div>
                     ) : null}
                   </td>
                   <td style={cell}>
@@ -241,8 +241,8 @@ export function AssemblyEditor({ canEdit, items, assembly }: Props) {
           <table>
             <tbody>
               <tr><td>Materials</td><td style={num}>{formatCents(price.materialCents)}</td></tr>
-              <tr><td>Labor{price.laborHoursX100 !== null ? <span className="note"> (+ {formatHours(price.laborHoursX100)} at the estimate&apos;s rate)</span> : null}</td><td style={num}>{formatCents(price.laborCents)}</td></tr>
-              <tr><td><strong>Total</strong>{price.laborHoursX100 !== null ? <span className="note"> (before labor hours)</span> : null}</td><td style={{ ...num, fontWeight: 700 }}>{formatCents(price.materialCents + price.laborCents)}</td></tr>
+              <tr><td>Labor{price.laborHoursX10000 !== null ? <span className="note"> (+ {formatHours(price.laborHoursX10000)} at the estimate&apos;s rate)</span> : null}</td><td style={num}>{formatCents(price.laborCents)}</td></tr>
+              <tr><td><strong>Total</strong>{price.laborHoursX10000 !== null ? <span className="note"> (before labor hours)</span> : null}</td><td style={{ ...num, fontWeight: 700 }}>{formatCents(price.materialCents + price.laborCents)}</td></tr>
               <tr><td className="note">Your material cost</td><td style={num} className="note">{formatCents(price.costCents)}</td></tr>
             </tbody>
           </table>

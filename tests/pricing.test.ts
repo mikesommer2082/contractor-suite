@@ -20,16 +20,21 @@ describe("pricing rules", () => {
     expect(priceItem({ ...base, markupBpOverride: null, categoryMarkupBp: null })).toMatchObject({ markupBp: 0, sellCents: 375 });
   });
   it("leaves labor hours out of the total until an estimate gives a labor rate", () => {
-    const base = { costSource: "lowest" as const, prices, manualCostCents: null, laborCents: 0, markupBpOverride: null, categoryMarkupBp: 2500, laborHoursX100: 25 };
-    expect(priceItem(base)).toMatchObject({ sellCents: 469, laborCents: 0, laborHoursX100: 25, totalCents: 469 });
+    const base = { costSource: "lowest" as const, prices, manualCostCents: null, laborCents: 0, markupBpOverride: null, categoryMarkupBp: 2500, laborHoursX10000: 2500 };
+    expect(priceItem(base)).toMatchObject({ sellCents: 469, laborCents: 0, laborHoursX10000: 2500, totalCents: 469 });
     expect(priceItem({ ...base, laborRateCents: 6500 })).toMatchObject({ laborCents: 1625, totalCents: 2094 });
   });
   it("parses labor hours", () => {
-    expect(parseHours("0.25")).toBe(25);
-    expect(parseHours("1.5 hr")).toBe(150);
+    expect(parseHours("0.25")).toBe(2500);
+    expect(parseHours("1.5 hr")).toBe(15000);
     expect(parseHours("")).toBeNull();
     expect(() => parseHours("abc")).toThrow();
-    expect(formatHours(150)).toBe("1.5 hr");
+    expect(formatHours(15000)).toBe("1.5 hr");
+    // Four decimal places.
+    expect(parseHours("0.0625")).toBe(625);
+    expect(parseHours("1.0001")).toBe(10001);
+    expect(() => parseHours("0.00001")).toThrow();
+    expect(formatHours(625)).toBe("0.0625 hr");
   });
 });
 

@@ -14,7 +14,7 @@ export default async function NewAssemblyPage() {
     <AssemblyEditor
       canEdit
       items={items.map(toPickItem)}
-      assembly={{ id: null, name: "", unit: "ea", labor: "", laborType: "dollars", notes: "", components: [] }}
+      assembly={{ id: null, name: "", unit: "ea", labor: "", laborType: "hours", notes: "", components: [] }}
     />
   );
 }

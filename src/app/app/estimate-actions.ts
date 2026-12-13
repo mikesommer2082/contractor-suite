@@ -101,7 +101,7 @@ export async function saveCompanyProfileAction(_: FormState, form: FormData): Pr
 export type NewItemFields = { name: string; unit: string; categoryId: string; cost: string; labor: string; laborType: string; link: string };
 export type NewItemResult = {
   error?: string;
-  item?: { id: number; name: string; unit: string; categoryName: string | null; sellCents: number | null; costCents: number | null; laborCents: number; laborHoursX100: number | null };
+  item?: { id: number; name: string; unit: string; categoryName: string | null; sellCents: number | null; costCents: number | null; laborCents: number; laborHoursX10000: number | null };
 };
 
 // Adds an item to the pricing database from inside an estimate and returns it priced.
@@ -111,7 +111,7 @@ export async function createItemFromEstimateAction(f: NewItemFields): Promise<Ne
     let cost: number | null, labor: number | null = null, hours: number | null = null;
     try { cost = parseDollars(f.cost); } catch { throw new UserError("Cost must be a dollar amount."); }
     if (f.laborType === "hours") {
-      try { hours = parseHours(f.labor); } catch { throw new UserError("Labor hours must be a number like 0.25."); }
+      try { hours = parseHours(f.labor); } catch { throw new UserError("Labor hours must be a number like 0.25 (up to 4 decimal places)."); }
     } else {
       try { labor = parseDollars(f.labor); } catch { throw new UserError("Labor must be a dollar amount."); }
     }
@@ -123,7 +123,7 @@ export async function createItemFromEstimateAction(f: NewItemFields): Promise<Ne
     const db = await getDb();
     const id = await createItem(db, ctx, {
       name: f.name, unit: f.unit, categoryId: Number(f.categoryId) || null, markupBpOverride: null,
-      laborCents: labor ?? 0, laborHoursX100: hours, costSource: cost !== null ? "manual" : "lowest", manualCostCents: cost,
+      laborCents: labor ?? 0, laborHoursX10000: hours, costSource: cost !== null ? "manual" : "lowest", manualCostCents: cost,
       notes: "", links: retailer ? { [retailer]: link } : {},
     });
     const it = await getItem(db, ctx, id);
@@ -131,7 +131,7 @@ export async function createItemFromEstimateAction(f: NewItemFields): Promise<Ne
     return {
       item: {
         id: it.id, name: it.name, unit: it.unit, categoryName: it.categoryName, sellCents: it.priced.sellCents,
-        costCents: it.priced.costCents, laborCents: it.priced.laborCents, laborHoursX100: it.priced.laborHoursX100,
+        costCents: it.priced.costCents, laborCents: it.priced.laborCents, laborHoursX10000: it.priced.laborHoursX10000,
       },
     };
   } catch (err) {

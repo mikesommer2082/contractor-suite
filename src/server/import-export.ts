@@ -1,3 +1,4 @@
+import { hoursInput } from "@/lib/money";
 import { and, eq } from "drizzle-orm";
 import type { Db } from "@/db";
 import { categories, items, COST_SOURCES, RETAILERS, type Retailer } from "@/db/schema";
@@ -31,7 +32,7 @@ export async function exportCsv(db: Db, ctx: TenantContext): Promise<string> {
   for (const i of list) {
     const link = (r: Retailer) => i.links.find((l) => l.retailer === r);
     rows.push([
-      i.name, i.unit, ...catCols(i.categoryId), pct(i.categoryMarkupBp), pct(i.markupBpOverride), i.laborHoursX100 === null ? dollars(i.laborCents) : "", i.laborHoursX100 === null ? "" : String(i.laborHoursX100 / 100), i.costSource, dollars(i.manualCostCents),
+      i.name, i.unit, ...catCols(i.categoryId), pct(i.categoryMarkupBp), pct(i.markupBpOverride), i.laborHoursX10000 === null ? dollars(i.laborCents) : "", i.laborHoursX10000 === null ? "" : hoursInput(i.laborHoursX10000), i.costSource, dollars(i.manualCostCents),
       link("homedepot")?.url ?? "", link("lowes")?.url ?? "", link("menards")?.url ?? "",
       formatQty(link("homedepot")?.packQtyX1000), formatQty(link("lowes")?.packQtyX1000), formatQty(link("menards")?.packQtyX1000),
       link("homedepot")?.sku ?? "", link("lowes")?.sku ?? "", link("menards")?.sku ?? "",
@@ -140,7 +141,7 @@ export async function importCsv(db: Db, ctx: TenantContext, text: string): Promi
         categoryId,
         markupBpOverride: parsePercent(get(r, "markupOverride")),
         laborCents: parseDollars(get(r, "labor")) ?? 0,
-        laborHoursX100: get(r, "laborHours") ? parseHours(get(r, "laborHours")) : null,
+        laborHoursX10000: get(r, "laborHours") ? parseHours(get(r, "laborHours")) : null,
         costSource,
         manualCostCents: parseDollars(get(r, "manualCost")),
         notes: get(r, "notes"),
@@ -158,7 +159,7 @@ export async function importCsv(db: Db, ctx: TenantContext, text: string): Promi
           categoryId: has("category") ? input.categoryId : old.categoryId,
           markupBpOverride: has("markupOverride") ? input.markupBpOverride : old.markupBpOverride,
           laborCents: has("labor") || has("laborHours") ? input.laborCents : old.laborCents,
-          laborHoursX100: has("labor") || has("laborHours") ? input.laborHoursX100 : old.laborHoursX100,
+          laborHoursX10000: has("labor") || has("laborHours") ? input.laborHoursX10000 : old.laborHoursX10000,
           costSource: has("costSource") ? input.costSource : old.costSource,
           manualCostCents: has("manualCost") ? input.manualCostCents : old.manualCostCents,
           notes: has("notes") ? input.notes : old.notes ?? "",

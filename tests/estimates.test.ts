@@ -18,11 +18,11 @@ function input(over: Partial<EstimateInput> = {}): EstimateInput {
 describe("estimate math", () => {
   it("taxes materials only, prices labor hours at the estimate rate, and subtotals sections", () => {
     const lines = [
-      { kind: "section" as const, qtyX1000: 0, materialCents: 0, costCents: null, laborCents: 0, laborHoursX100: null },
-      { kind: "item" as const, qtyX1000: 10000, materialCents: 469, costCents: 375, laborCents: 150, laborHoursX100: null },
-      { kind: "item" as const, qtyX1000: 2000, materialCents: 10000, costCents: 8000, laborCents: 0, laborHoursX100: 150 },
-      { kind: "section" as const, qtyX1000: 0, materialCents: 0, costCents: null, laborCents: 0, laborHoursX100: null },
-      { kind: "custom" as const, qtyX1000: 1000, materialCents: -5000, costCents: null, laborCents: 0, laborHoursX100: null },
+      { kind: "section" as const, qtyX1000: 0, materialCents: 0, costCents: null, laborCents: 0, laborHoursX10000: null },
+      { kind: "item" as const, qtyX1000: 10000, materialCents: 469, costCents: 375, laborCents: 150, laborHoursX10000: null },
+      { kind: "item" as const, qtyX1000: 2000, materialCents: 10000, costCents: 8000, laborCents: 0, laborHoursX10000: 15000 },
+      { kind: "section" as const, qtyX1000: 0, materialCents: 0, costCents: null, laborCents: 0, laborHoursX10000: null },
+      { kind: "custom" as const, qtyX1000: 1000, materialCents: -5000, costCents: null, laborCents: 0, laborHoursX10000: null },
     ];
     const t = estimateTotals(lines, 725, 6500);
     // materials 46.90 + 200.00 - 50.00; labor 15.00 + 2 × 1.5 h × 65 = 195.00
@@ -60,9 +60,9 @@ describe("customers and estimates", () => {
     const { customerId } = await saveEstimate(d, a, id, input({
       newCustomer: cust,
       lines: [
-        { kind: "section", itemId: null, description: "Framing", unit: "", qtyX1000: 0, materialCents: 0, costCents: null, laborCents: 0, laborHoursX100: null },
-        { kind: "item", itemId, description: "2x4 stud", unit: "ea", qtyX1000: 20000, materialCents: 469, costCents: 375, laborCents: 0, laborHoursX100: 10 },
-        { kind: "custom", itemId: null, description: "Dumpster", unit: "ea", qtyX1000: 1000, materialCents: 35000, costCents: null, laborCents: 0, laborHoursX100: null },
+        { kind: "section", itemId: null, description: "Framing", unit: "", qtyX1000: 0, materialCents: 0, costCents: null, laborCents: 0, laborHoursX10000: null },
+        { kind: "item", itemId, description: "2x4 stud", unit: "ea", qtyX1000: 20000, materialCents: 469, costCents: 375, laborCents: 0, laborHoursX10000: 1000 },
+        { kind: "custom", itemId: null, description: "Dumpster", unit: "ea", qtyX1000: 1000, materialCents: 35000, costCents: null, laborCents: 0, laborHoursX10000: null },
       ],
     }));
     expect(customerId).toBeTruthy();
@@ -82,7 +82,7 @@ describe("customers and estimates", () => {
     const d = await db();
     const id = await createEstimate(d, a);
     await expect(saveEstimate(d, a, id, input({ taxBp: 99999 }))).rejects.toThrow(/tax/i);
-    await expect(saveEstimate(d, a, id, input({ lines: [{ kind: "custom", itemId: null, description: " ", unit: "", qtyX1000: 1000, materialCents: 1, costCents: null, laborCents: 0, laborHoursX100: null }] }))).rejects.toThrow(/description/);
+    await expect(saveEstimate(d, a, id, input({ lines: [{ kind: "custom", itemId: null, description: " ", unit: "", qtyX1000: 1000, materialCents: 1, costCents: null, laborCents: 0, laborHoursX10000: null }] }))).rejects.toThrow(/description/);
     await expect(createCustomer(d, a, { ...cust, name: "" })).rejects.toThrow(/name/);
   });
 
@@ -101,7 +101,7 @@ describe("customers and estimates", () => {
     const mine = await createEstimate(d, a);
     await expect(saveEstimate(d, a, mine, input({ customerId: bCust }))).rejects.toThrow(/customer/i);
     // Another company's item id is dropped from the line, not linked.
-    await saveEstimate(d, a, mine, input({ lines: [{ kind: "item", itemId: bItem, description: "x", unit: "ea", qtyX1000: 1000, materialCents: 1, costCents: 1, laborCents: 0, laborHoursX100: null }] }));
+    await saveEstimate(d, a, mine, input({ lines: [{ kind: "item", itemId: bItem, description: "x", unit: "ea", qtyX1000: 1000, materialCents: 1, costCents: 1, laborCents: 0, laborHoursX10000: null }] }));
     expect((await getEstimate(d, a, mine)).lines[0].itemId).toBeNull();
     expect((await listCustomers(d, a)).some((c) => c.id === bCust)).toBe(false);
     expect((await listEstimates(d, a)).some((e) => e.id === bEst)).toBe(false);

@@ -26,7 +26,7 @@ export type ItemFormData = {
   // Store item numbers.
   skus: Record<Retailer, string>;
   prices?: { retailer: Retailer; priceCents: number | null; unitPriceCents: number | null; pricedAt: string | null; lastError: string | null }[];
-  priced?: { costCents: number | null; costFrom: string | null; markupBp: number; sellCents: number | null; laborCents: number; laborHoursX100: number | null; totalCents: number | null };
+  priced?: { costCents: number | null; costFrom: string | null; markupBp: number; sellCents: number | null; laborCents: number; laborHoursX10000: number | null; totalCents: number | null };
 };
 
 const RETAILERS: Retailer[] = ["homedepot", "lowes", "menards"];
@@ -134,8 +134,8 @@ export function ItemForm({ item, categories, canEdit }: { item: ItemFormData; ca
               <tr><td>Cost{item.priced.costFrom ? ` (${item.priced.costFrom === "manual" ? "manual" : RETAILER_LABEL[item.priced.costFrom as Retailer]})` : ""}</td><td style={{ textAlign: "right" }}>{formatCents(item.priced.costCents)}</td></tr>
               <tr><td>Markup</td><td style={{ textAlign: "right" }}>{formatPercentBp(item.priced.markupBp)}</td></tr>
               <tr><td>Sell</td><td style={{ textAlign: "right" }}>{formatCents(item.priced.sellCents)}</td></tr>
-              <tr><td>Labor</td><td style={{ textAlign: "right" }}>{item.priced.laborHoursX100 !== null ? `${formatHours(item.priced.laborHoursX100)} × estimate rate` : formatCents(item.priced.laborCents)}</td></tr>
-              <tr><td><strong>Total per {item.unit}</strong>{item.priced.laborHoursX100 !== null ? <span className="note"> (before labor hours)</span> : null}</td><td style={{ textAlign: "right" }}><strong>{formatCents(item.priced.totalCents)}</strong></td></tr>
+              <tr><td>Labor</td><td style={{ textAlign: "right" }}>{item.priced.laborHoursX10000 !== null ? `${formatHours(item.priced.laborHoursX10000)} × estimate rate` : formatCents(item.priced.laborCents)}</td></tr>
+              <tr><td><strong>Total per {item.unit}</strong>{item.priced.laborHoursX10000 !== null ? <span className="note"> (before labor hours)</span> : null}</td><td style={{ textAlign: "right" }}><strong>{formatCents(item.priced.totalCents)}</strong></td></tr>
             </tbody>
           </table>
         </div>

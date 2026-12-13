@@ -14,19 +14,19 @@ describe("assemblies", () => {
     const ctx = await newCompany("Asm Co");
     const stud = await createItem(d, ctx, item("2x4 stud", 400)); // sells 5.00
     const drywall = await createItem(d, ctx, item("Drywall 4x8", 1200, { laborCents: 500 })); // sells 15.00 + 5.00 labor
-    const screws = await createItem(d, ctx, item("Screws", 8, { laborHoursX100: 1 })); // sells 0.10 + 0.01 hr
+    const screws = await createItem(d, ctx, item("Screws", 8, { laborHoursX10000: 100 })); // sells 0.10 + 0.01 hr
     const id = await createAssembly(d, ctx, {
-      name: "Wall, per ft", unit: "ft", laborCents: 0, laborHoursX100: 25, notes: "",
+      name: "Wall, per ft", unit: "ft", laborCents: 0, laborHoursX10000: 2500, notes: "",
       components: [{ itemId: stud, qtyX1000: 1000 }, { itemId: drywall, qtyX1000: 500 }, { itemId: screws, qtyX1000: 20000 }],
     });
     let a = await getAssembly(d, ctx, id);
     expect(a.components.map((c) => c.name)).toEqual(["2x4 stud", "Drywall 4x8", "Screws"]);
     // materials 5.00 + 7.50 + 2.00; cost 4.00 + 6.00 + 1.60; labor 2.50; hours 0.25 + 20 x 0.01
-    expect(a.price).toEqual({ materialCents: 1450, costCents: 1160, laborCents: 250, laborHoursX100: 45, unpriced: 0 });
+    expect(a.price).toEqual({ materialCents: 1450, costCents: 1160, laborCents: 250, laborHoursX10000: 4500, unpriced: 0 });
 
-    await updateAssembly(d, ctx, id, { name: "Wall, per ft", unit: "ft", laborCents: 300, laborHoursX100: null, notes: "", components: [{ itemId: stud, qtyX1000: 2000 }] });
+    await updateAssembly(d, ctx, id, { name: "Wall, per ft", unit: "ft", laborCents: 300, laborHoursX10000: null, notes: "", components: [{ itemId: stud, qtyX1000: 2000 }] });
     a = await getAssembly(d, ctx, id);
-    expect(a.price).toEqual({ materialCents: 1000, costCents: 800, laborCents: 300, laborHoursX100: null, unpriced: 0 });
+    expect(a.price).toEqual({ materialCents: 1000, costCents: 800, laborCents: 300, laborHoursX10000: null, unpriced: 0 });
 
     const copy = await duplicateAssembly(d, ctx, id);
     expect((await getAssembly(d, ctx, copy)).name).toBe("Wall, per ft (copy)");
@@ -42,7 +42,7 @@ describe("assemblies", () => {
     const a = await newCompany("Asm A");
     const b = await newCompany("Asm B");
     const itA = await createItem(d, a, item("Nails", 500));
-    const base = { name: "X", unit: "ea", laborCents: 0, laborHoursX100: null, notes: "" };
+    const base = { name: "X", unit: "ea", laborCents: 0, laborHoursX10000: null, notes: "" };
     await expect(createAssembly(d, a, { ...base, name: " " , components: [] })).rejects.toThrow(/name/);
     await expect(createAssembly(d, a, { ...base, components: [{ itemId: itA, qtyX1000: 0 }] })).rejects.toThrow(/quantity/);
     // Company B can't use A's items or see A's assemblies.
@@ -56,7 +56,7 @@ describe("assemblies", () => {
     await expect(createAssembly(d, viewer, { ...base, components: [] })).rejects.toThrow();
 
     // Estimate lines keep the assembly link only for the company's own assemblies.
-    const line = { kind: "assembly" as const, itemId: null, assemblyId: asmA, description: "X", unit: "ea", qtyX1000: 2000, materialCents: 625, costCents: 500, laborCents: 0, laborHoursX100: null };
+    const line = { kind: "assembly" as const, itemId: null, assemblyId: asmA, description: "X", unit: "ea", qtyX1000: 2000, materialCents: 625, costCents: 500, laborCents: 0, laborHoursX10000: null };
     const est = { customerId: null, jobName: "", jobAddress: "", estimateDate: "2026-12-13", status: "draft", taxBp: 0, laborRateCents: null, notes: "" };
     const ea = await createEstimate(d, a);
     await saveEstimate(d, a, ea, { ...est, lines: [line] });

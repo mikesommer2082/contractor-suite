@@ -4,20 +4,20 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { saveEstimateAction, deleteEstimateAction, duplicateEstimateAction, createItemFromEstimateAction, type NewItemFields } from "../../estimate-actions";
 import { estimateTotals, formatQty, lineTotals, parseQty, STATUS_LABEL } from "@/lib/estimate";
-import { formatCents, formatHours, formatPercentBp, parseDollars, parseHours, parsePercent } from "@/lib/money";
+import { formatCents, formatHours, formatPercentBp, parseDollars, parseHours, parsePercent, hoursInput } from "@/lib/money";
 import { ESTIMATE_STATUSES, type LineKind } from "@/db/schema";
 import type { EstimateInput, LineInput } from "@/server/estimates";
 import { ConfirmButton } from "@/components/confirm-button";
 
 type CustomerOpt = { id: number; name: string; phone: string; address: string };
-type ItemOpt = { id: number; name: string; unit: string; categoryName: string | null; skus?: string; sellCents: number | null; costCents: number | null; laborCents: number; laborHoursX100: number | null };
+type ItemOpt = { id: number; name: string; unit: string; categoryName: string | null; skus?: string; sellCents: number | null; costCents: number | null; laborCents: number; laborHoursX10000: number | null };
 type SavedLine = Omit<LineInput, "unit"> & { unit: string };
 export type AssemblyOpt = {
   id: number; name: string; unit: string;
   // Per assembly unit (labor dollars and hours include the items' labor).
-  materialCents: number; costCents: number; laborCents: number; laborHoursX100: number | null;
+  materialCents: number; costCents: number; laborCents: number; laborHoursX10000: number | null;
   components: { itemId: number; qtyX1000: number }[];
-  extraLaborCents: number; extraLaborHoursX100: number | null;
+  extraLaborCents: number; extraLaborHoursX10000: number | null;
 };
 
 type EditLine = {
@@ -47,14 +47,14 @@ type Props = {
 };
 
 const dollars = (c: number | null) => (c === null ? "" : (c / 100).toFixed(2));
-const hoursStr = (h: number | null) => (h === null ? "" : String(h / 100));
+const hoursStr = (h: number | null) => hoursInput(h);
 let nextKey = 1;
 
 function toEdit(l: SavedLine): EditLine {
   return {
     key: nextKey++, kind: l.kind, itemId: l.itemId, assemblyId: l.assemblyId ?? null, description: l.description, unit: l.unit,
     qty: l.kind === "section" ? "" : formatQty(l.qtyX1000), material: dollars(l.materialCents), costCents: l.costCents,
-    labor: l.laborCents ? dollars(l.laborCents) : "", hours: hoursStr(l.laborHoursX100),
+    labor: l.laborCents ? dollars(l.laborCents) : "", hours: hoursStr(l.laborHoursX10000),
   };
 }
 
@@ -69,7 +69,7 @@ function toInput(l: EditLine, i: number): LineInput {
     materialCents: n(() => parseDollars(l.material), "price should be a dollar amount") ?? 0,
     costCents: l.costCents,
     laborCents: n(() => parseDollars(l.labor), "labor should be a dollar amount") ?? 0,
-    laborHoursX100: n(() => parseHours(l.hours), "labor hours should be a number"),
+    laborHoursX10000: n(() => parseHours(l.hours), "labor hours should be a number"),
   };
 }
 
@@ -126,7 +126,7 @@ export function EstimateEditor({ canEdit, estimate, customers: initialCustomers,
   const taxBp = safe(() => parsePercent(tax));
   const mathLines = lines.map((l) => ({
     kind: l.kind, qtyX1000: l.kind === "section" ? 0 : safe(() => parseQty(l.qty)), materialCents: safe(() => parseDollars(l.material)),
-    costCents: l.costCents, laborCents: safe(() => parseDollars(l.labor)), laborHoursX100: safe(() => parseHours(l.hours)) || null,
+    costCents: l.costCents, laborCents: safe(() => parseDollars(l.labor)), laborHoursX10000: safe(() => parseHours(l.hours)) || null,
   }));
   const totals = estimateTotals(mathLines, taxBp, rateCents);
 
@@ -210,7 +210,7 @@ export function EstimateEditor({ canEdit, estimate, customers: initialCustomers,
     setLines((ls) => [...ls, { ...l, key }]);
   };
   const addAssembly = (a: AssemblyOpt) => {
-    add({ kind: "assembly", itemId: null, assemblyId: a.id, description: a.name, unit: a.unit, qty: "1", material: dollars(a.materialCents), costCents: a.costCents, labor: a.laborCents ? dollars(a.laborCents) : "", hours: hoursStr(a.laborHoursX100) });
+    add({ kind: "assembly", itemId: null, assemblyId: a.id, description: a.name, unit: a.unit, qty: "1", material: dollars(a.materialCents), costCents: a.costCents, labor: a.laborCents ? dollars(a.laborCents) : "", hours: hoursStr(a.laborHoursX10000) });
     setSearch("");
     setHighlight(0);
   };
@@ -227,24 +227,24 @@ export function EstimateEditor({ canEdit, estimate, customers: initialCustomers,
       return [{
         key: nextKey++, kind: "item" as const, itemId: it.id, assemblyId: null, description: it.name, unit: it.unit,
         qty: formatQty(Math.round((c.qtyX1000 * q) / 1000)), material: dollars(it.sellCents ?? 0), costCents: it.costCents,
-        labor: it.laborHoursX100 === null && it.laborCents ? dollars(it.laborCents) : "", hours: hoursStr(it.laborHoursX100),
+        labor: it.laborHoursX10000 === null && it.laborCents ? dollars(it.laborCents) : "", hours: hoursStr(it.laborHoursX10000),
       }];
     });
-    if (a.extraLaborCents || a.extraLaborHoursX100) {
+    if (a.extraLaborCents || a.extraLaborHoursX10000) {
       parts.push({
         key: nextKey++, kind: "custom", itemId: null, assemblyId: null, description: `Labor: ${a.name}`, unit: a.unit, qty: l.qty,
-        material: "", costCents: null, labor: a.extraLaborCents ? dollars(a.extraLaborCents) : "", hours: hoursStr(a.extraLaborHoursX100),
+        material: "", costCents: null, labor: a.extraLaborCents ? dollars(a.extraLaborCents) : "", hours: hoursStr(a.extraLaborHoursX10000),
       });
     }
     return [...ls.slice(0, i), ...parts, ...ls.slice(i + 1)];
   });
   const addItem = (it: ItemOpt) => {
-    add({ kind: "item", itemId: it.id, assemblyId: null, description: it.name, unit: it.unit, qty: "1", material: dollars(it.sellCents ?? 0), costCents: it.costCents, labor: it.laborHoursX100 === null && it.laborCents ? dollars(it.laborCents) : "", hours: hoursStr(it.laborHoursX100) });
+    add({ kind: "item", itemId: it.id, assemblyId: null, description: it.name, unit: it.unit, qty: "1", material: dollars(it.sellCents ?? 0), costCents: it.costCents, labor: it.laborHoursX10000 === null && it.laborCents ? dollars(it.laborCents) : "", hours: hoursStr(it.laborHoursX10000) });
     setSearch("");
     setHighlight(0);
   };
   const openNewItem = (name: string) => {
-    setNewItem({ name, unit: "ea", categoryId: "", cost: "", labor: "", laborType: "dollars", link: "" });
+    setNewItem({ name, unit: "ea", categoryId: "", cost: "", labor: "", laborType: "hours", link: "" });
     setNewItemError("");
     setSearch("");
   };
@@ -270,23 +270,23 @@ export function EstimateEditor({ canEdit, estimate, customers: initialCustomers,
 
   // Has the item's price in the database moved since the line was added?
   function priceChange(l: EditLine) {
-    let it: { sellCents: number | null; costCents: number | null; laborCents: number; laborHoursX100: number | null } | undefined;
+    let it: { sellCents: number | null; costCents: number | null; laborCents: number; laborHoursX10000: number | null } | undefined;
     if (l.kind === "item" && l.itemId !== null) it = itemById.get(l.itemId);
     else if (l.kind === "assembly" && l.assemblyId !== null) {
       const a = asmById.get(l.assemblyId);
       // Assembly labor can be dollars and hours together.
       if (a) {
         const mat = safe(() => parseDollars(l.material)), lab = safe(() => parseDollars(l.labor)), hrs = safe(() => parseHours(l.hours)) || null;
-        if (mat === a.materialCents && lab === a.laborCents && hrs === a.laborHoursX100) return null;
-        return { sellCents: a.materialCents, costCents: a.costCents, laborCents: a.laborCents, laborHoursX100: a.laborHoursX100, both: true };
+        if (mat === a.materialCents && lab === a.laborCents && hrs === a.laborHoursX10000) return null;
+        return { sellCents: a.materialCents, costCents: a.costCents, laborCents: a.laborCents, laborHoursX10000: a.laborHoursX10000, both: true };
       }
     }
     if (!it || it.sellCents === null) return null;
     const mat = safe(() => parseDollars(l.material));
     const lab = safe(() => parseDollars(l.labor));
     const hrs = safe(() => parseHours(l.hours)) || null;
-    const itLab = it.laborHoursX100 === null ? it.laborCents : 0;
-    if (mat === it.sellCents && lab === itLab && hrs === it.laborHoursX100) return null;
+    const itLab = it.laborHoursX10000 === null ? it.laborCents : 0;
+    if (mat === it.sellCents && lab === itLab && hrs === it.laborHoursX10000) return null;
     return { ...it, both: false };
   }
 
@@ -416,8 +416,8 @@ export function EstimateEditor({ canEdit, estimate, customers: initialCustomers,
                     {changed ? (
                       <div className="note" style={{ fontSize: ".8rem", marginTop: 2 }}>
                         Database price is now {formatCents(changed.sellCents)}
-                        {changed.laborHoursX100 !== null ? ` + ${formatHours(changed.laborHoursX100)}` : changed.laborCents ? ` + ${formatCents(changed.laborCents)} labor` : ""}.{" "}
-                        {canEdit ? <button type="button" className="btn small secondary" onClick={() => update(l.key, { material: dollars(changed.sellCents), costCents: changed.costCents, labor: (changed.both || changed.laborHoursX100 === null) && changed.laborCents ? dollars(changed.laborCents) : "", hours: hoursStr(changed.laborHoursX100) })}>Update</button> : null}
+                        {changed.laborHoursX10000 !== null ? ` + ${formatHours(changed.laborHoursX10000)}` : changed.laborCents ? ` + ${formatCents(changed.laborCents)} labor` : ""}.{" "}
+                        {canEdit ? <button type="button" className="btn small secondary" onClick={() => update(l.key, { material: dollars(changed.sellCents), costCents: changed.costCents, labor: (changed.both || changed.laborHoursX10000 === null) && changed.laborCents ? dollars(changed.laborCents) : "", hours: hoursStr(changed.laborHoursX10000) })}>Update</button> : null}
                       </div>
                     ) : l.kind === "custom" ? <div className="note" style={{ fontSize: ".75rem" }}>Custom line</div> : null}
                     {l.kind === "assembly" ? (
@@ -514,12 +514,12 @@ export function EstimateEditor({ canEdit, estimate, customers: initialCustomers,
                     {f.type === "assembly" ? (
                       <>
                         <span><span className="pill" style={{ marginRight: 6 }}>Assembly</span>{f.a.name} <span className="note">{f.a.components.length} items · per {f.a.unit}</span></span>
-                        <span>{formatCents(f.a.materialCents + f.a.laborCents)}{f.a.laborHoursX100 !== null ? ` + ${formatHours(f.a.laborHoursX100)}` : ""}</span>
+                        <span>{formatCents(f.a.materialCents + f.a.laborCents)}{f.a.laborHoursX10000 !== null ? ` + ${formatHours(f.a.laborHoursX10000)}` : ""}</span>
                       </>
                     ) : (
                       <>
                         <span>{f.it.name} <span className="note">{f.it.categoryName ?? ""} · {f.it.unit}</span></span>
-                        <span>{formatCents(f.it.sellCents)}{f.it.laborHoursX100 !== null ? ` + ${formatHours(f.it.laborHoursX100)}` : f.it.laborCents ? ` + ${formatCents(f.it.laborCents)}` : ""}</span>
+                        <span>{formatCents(f.it.sellCents)}{f.it.laborHoursX10000 !== null ? ` + ${formatHours(f.it.laborHoursX10000)}` : f.it.laborCents ? ` + ${formatCents(f.it.laborCents)}` : ""}</span>
                       </>
                     )}
                   </div>
@@ -548,7 +548,7 @@ export function EstimateEditor({ canEdit, estimate, customers: initialCustomers,
           <table>
             <tbody>
               <tr><td>Materials</td><td style={numStyle}>{formatCents(totals.materials)}</td></tr>
-              <tr><td>Labor{totals.hoursX100 ? <span className="note"> ({formatHours(totals.hoursX100)}{rateCents ? ` at ${formatCents(rateCents)}/hr` : ""})</span> : null}</td><td style={numStyle}>{formatCents(totals.labor)}</td></tr>
+              <tr><td>Labor{totals.hoursX10000 ? <span className="note"> ({formatHours(totals.hoursX10000)}{rateCents ? ` at ${formatCents(rateCents)}/hr` : ""})</span> : null}</td><td style={numStyle}>{formatCents(totals.labor)}</td></tr>
               <tr><td>Sales tax {taxBp ? `(${formatPercentBp(taxBp)} on materials)` : ""}</td><td style={numStyle}>{formatCents(totals.tax)}</td></tr>
               <tr><td><strong>Total</strong></td><td style={{ ...numStyle, fontSize: "1.2rem" }}><strong>{formatCents(totals.total)}</strong></td></tr>
             </tbody>

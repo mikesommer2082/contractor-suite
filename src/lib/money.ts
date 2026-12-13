@@ -15,18 +15,24 @@ export function parseDollars(input: string): number | null {
   return Math.round(Number(s) * 100);
 }
 
-// Hours are stored in hundredths: 25 = 0.25 hr.
-export function formatHours(x100: number | null | undefined): string {
-  if (x100 === null || x100 === undefined) return "";
-  return `${Number((x100 / 100).toFixed(2))} hr`;
+// Hours are stored in ten-thousandths: 2500 = 0.25 hr, 1 = 0.0001 hr.
+export function formatHours(x10000: number | null | undefined): string {
+  if (x10000 === null || x10000 === undefined) return "";
+  return `${hoursInput(x10000)} hr`;
 }
 
-// "0.25" / "1.5 hr" / "" -> hundredths of an hour, or null when blank. Throws on nonsense.
+// Hours as a plain number for an input box: 2500 -> "0.25".
+export function hoursInput(x10000: number | null | undefined): string {
+  if (x10000 === null || x10000 === undefined) return "";
+  return String(Number((x10000 / 10000).toFixed(4)));
+}
+
+// "0.25" / "1.5 hr" / "" -> ten-thousandths of an hour, or null when blank. Throws on nonsense.
 export function parseHours(input: string): number | null {
   const s = input.replace(/\s|hours?|hrs?/gi, "");
   if (s === "") return null;
-  if (!/^\d*(\.\d{0,2})?$/.test(s) || s === ".") throw new Error(`"${input}" is not a number of hours.`);
-  return Math.round(Number(s) * 100);
+  if (!/^\d*(\.\d{0,4})?$/.test(s) || s === ".") throw new Error(`"${input}" is not a number of hours.`);
+  return Math.round(Number(s) * 10000);
 }
 
 // Units per package are stored in thousandths: 100000 = 100.

@@ -1,3 +1,4 @@
+import { hoursInput } from "@/lib/money";
 import { getDb } from "@/db";
 import { requireContext } from "@/server/session";
 import { listItems } from "@/server/items";
@@ -24,8 +25,8 @@ export default async function ItemManagerPage() {
       costSource: i.costSource,
       manualCost: d(i.manualCostCents),
       markupOverride: i.markupBpOverride === null ? "" : String(i.markupBpOverride / 100),
-      labor: i.laborHoursX100 !== null ? String(i.laborHoursX100 / 100) : i.laborCents ? d(i.laborCents) : "",
-      laborType: i.laborHoursX100 !== null ? "hours" : "dollars",
+      labor: i.laborHoursX10000 !== null ? hoursInput(i.laborHoursX10000) : i.laborCents ? d(i.laborCents) : "",
+      laborType: i.laborHoursX10000 === null && i.laborCents ? "dollars" : "hours",
       notes: i.notes ?? "",
       homedepot: link("homedepot"),
       lowes: link("lowes"),

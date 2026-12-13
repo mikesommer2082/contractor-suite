@@ -1,3 +1,4 @@
+import { hoursInput } from "@/lib/money";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getDb } from "@/db";
@@ -37,8 +38,8 @@ export default async function ItemPage({ params, searchParams }: { params: Promi
           unit: item.unit,
           categoryId: item.categoryId,
           markupOverride: item.markupBpOverride === null ? "" : String(item.markupBpOverride / 100),
-          labor: item.laborHoursX100 !== null ? String(item.laborHoursX100 / 100) : item.laborCents ? dollars(item.laborCents) : "",
-          laborType: item.laborHoursX100 !== null ? "hours" : "dollars",
+          labor: item.laborHoursX10000 !== null ? hoursInput(item.laborHoursX10000) : item.laborCents ? dollars(item.laborCents) : "",
+          laborType: item.laborHoursX10000 === null && item.laborCents ? "dollars" : "hours",
           costSource: item.costSource,
           manualCost: dollars(item.manualCostCents),
           notes: item.notes ?? "",

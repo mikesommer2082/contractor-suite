@@ -16,7 +16,7 @@ export type AssemblyInput = {
   name: string;
   unit: string;
   laborCents: number;
-  laborHoursX100: number | null;
+  laborHoursX10000: number | null;
   notes: string;
   components: { itemId: number; qtyX1000: number }[];
 };
@@ -26,7 +26,7 @@ export type AssemblyView = {
   name: string;
   unit: string;
   laborCents: number;
-  laborHoursX100: number | null;
+  laborHoursX10000: number | null;
   notes: string | null;
   components: AssemblyComponentView[];
   price: AssemblyPrice;
@@ -39,16 +39,16 @@ function clean(input: AssemblyInput) {
   const name = input.name.trim();
   if (!name) throw new UserError("Enter a name for the assembly.");
   if (input.components.length > MAX_COMPONENTS) throw new UserError(`An assembly can have up to ${MAX_COMPONENTS} items.`);
-  const nums = [input.laborCents, input.laborHoursX100 ?? 0, ...input.components.flatMap((c) => [c.itemId, c.qtyX1000])];
+  const nums = [input.laborCents, input.laborHoursX10000 ?? 0, ...input.components.flatMap((c) => [c.itemId, c.qtyX1000])];
   if (!nums.every((n) => Number.isInteger(n) && n >= 0 && n <= BIG)) throw new UserError("A quantity or labor amount is not a valid number.");
   for (const c of input.components) if (c.qtyX1000 <= 0) throw new UserError("Every item in the assembly needs a quantity above 0.");
-  const hours = input.laborHoursX100;
+  const hours = input.laborHoursX10000;
   return {
     values: {
       name: name.slice(0, 200),
       unit: (input.unit.trim() || "ea").slice(0, 30),
       laborCents: hours === null ? input.laborCents : 0,
-      laborHoursX100: hours,
+      laborHoursX10000: hours,
       notes: input.notes.trim().slice(0, 1000) || null,
     },
     components: input.components,
@@ -101,7 +101,7 @@ export async function deleteAssembly(db: Db, ctx: TenantContext, id: number) {
 export async function duplicateAssembly(db: Db, ctx: TenantContext, id: number): Promise<number> {
   const a = await getAssembly(db, ctx, id);
   return createAssembly(db, ctx, {
-    name: `${a.name} (copy)`, unit: a.unit, laborCents: a.laborCents, laborHoursX100: a.laborHoursX100, notes: a.notes ?? "",
+    name: `${a.name} (copy)`, unit: a.unit, laborCents: a.laborCents, laborHoursX10000: a.laborHoursX10000, notes: a.notes ?? "",
     components: a.components.map((c) => ({ itemId: c.itemId, qtyX1000: c.qtyX1000 })),
   });
 }
@@ -131,10 +131,10 @@ export async function listAssemblies(db: Db, ctx: TenantContext, opts: { ids?: n
         return {
           itemId: it.id, name: it.name, unit: it.unit, qtyX1000: c.qtyX1000,
           sellCents: it.priced.sellCents, costCents: it.priced.costCents,
-          laborCents: it.priced.laborHoursX100 === null ? it.priced.laborCents : 0, laborHoursX100: it.priced.laborHoursX100,
+          laborCents: it.priced.laborHoursX10000 === null ? it.priced.laborCents : 0, laborHoursX10000: it.priced.laborHoursX10000,
         };
       });
-    return { id: a.id, name: a.name, unit: a.unit, laborCents: a.laborCents, laborHoursX100: a.laborHoursX100, notes: a.notes, components, price: priceAssembly(a, components) };
+    return { id: a.id, name: a.name, unit: a.unit, laborCents: a.laborCents, laborHoursX10000: a.laborHoursX10000, notes: a.notes, components, price: priceAssembly(a, components) };
   });
 }
 

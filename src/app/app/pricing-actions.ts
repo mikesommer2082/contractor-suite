@@ -41,12 +41,13 @@ function packQty(form: FormData, name: string, store: string) {
   }
 }
 
-function labor(form: FormData): { laborCents: number; laborHoursX100: number | null } {
-  if (field(form, "laborType") !== "hours") return { laborCents: money(form, "labor", "Labor") ?? 0, laborHoursX100: null };
+function labor(form: FormData): { laborCents: number; laborHoursX10000: number | null } {
+  if (field(form, "laborType") !== "hours") return { laborCents: money(form, "labor", "Labor") ?? 0, laborHoursX10000: null };
   try {
-    return { laborCents: 0, laborHoursX100: parseHours(field(form, "labor")) ?? 0 };
+    // Blank means no labor.
+    return { laborCents: 0, laborHoursX10000: parseHours(field(form, "labor")) };
   } catch {
-    throw new UserError("Labor hours must be a number like 0.25 or 1.5.");
+    throw new UserError("Labor hours must be a number like 0.25 or 1.0625 (up to 4 decimal places).");
   }
 }
 

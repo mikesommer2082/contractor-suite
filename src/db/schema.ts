@@ -140,9 +140,9 @@ export const items = mysqlTable(
     // Overrides the category markup when set. Basis points: 2500 = 25%.
     markupBpOverride: int("markup_bp_override"),
     laborCents: int("labor_cents").notNull().default(0),
-    // Labor in hours per unit instead of dollars (hundredths: 25 = 0.25 hr). When set,
+    // Labor in hours per unit instead of dollars (ten-thousandths: 2500 = 0.25 hr). When set,
     // labor_cents is 0 and the estimate's labor rate turns the hours into dollars.
-    laborHoursX100: int("labor_hours_x100"),
+    laborHoursX10000: int("labor_hours_x10000"),
     costSource: mysqlEnum("cost_source", COST_SOURCES).notNull().default("lowest"),
     manualCostCents: int("manual_cost_cents"),
     notes: varchar("notes", { length: 1000 }),
@@ -294,7 +294,7 @@ export const assemblies = mysqlTable(
     unit: varchar("unit", { length: 30 }).notNull().default("ea"),
     // Extra labor per assembly unit, on top of the items' own labor: dollars or hours.
     laborCents: int("labor_cents").notNull().default(0),
-    laborHoursX100: int("labor_hours_x100"),
+    laborHoursX10000: int("labor_hours_x10000"),
     notes: varchar("notes", { length: 1000 }),
     createdAt: timestamp("created_at").defaultNow().notNull(),
     updatedAt: timestamp("updated_at").defaultNow().onUpdateNow().notNull(),
@@ -339,7 +339,7 @@ export const estimateLines = mysqlTable(
     materialCents: int("material_cents").notNull().default(0),
     costCents: int("cost_cents"),
     laborCents: int("labor_cents").notNull().default(0),
-    laborHoursX100: int("labor_hours_x100"),
+    laborHoursX10000: int("labor_hours_x10000"),
   },
   (t) => [index("estimate_lines_estimate_idx").on(t.estimateId, t.position)],
 );

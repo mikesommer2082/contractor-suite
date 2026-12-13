@@ -20,7 +20,7 @@ export type LineInput = {
   materialCents: number;
   costCents: number | null;
   laborCents: number;
-  laborHoursX100: number | null;
+  laborHoursX10000: number | null;
 };
 
 export type EstimateInput = {
@@ -102,11 +102,11 @@ function cleanLine(l: LineInput, i: number) {
   if (!(LINE_KINDS as readonly string[]).includes(l.kind)) throw new UserError(`Line ${i + 1} has an unknown type.`);
   const description = l.description.trim().slice(0, 300);
   if (!description) throw new UserError(`Line ${i + 1} needs a description.`);
-  const ints = [l.qtyX1000, l.materialCents, l.laborCents, l.costCents ?? 0, l.laborHoursX100 ?? 0];
+  const ints = [l.qtyX1000, l.materialCents, l.laborCents, l.costCents ?? 0, l.laborHoursX10000 ?? 0];
   if (!ints.every((n) => Number.isInteger(n) && Math.abs(n) <= BIG)) throw new UserError(`Line ${i + 1} has a number that's too big.`);
   if (l.qtyX1000 < 0) throw new UserError(`Line ${i + 1}: quantity can't be negative. Use a negative price for a discount.`);
   if (l.kind === "section") {
-    return { kind: l.kind, itemId: null, assemblyId: null, description, unit: null, qtyX1000: 0, materialCents: 0, costCents: null, laborCents: 0, laborHoursX100: null };
+    return { kind: l.kind, itemId: null, assemblyId: null, description, unit: null, qtyX1000: 0, materialCents: 0, costCents: null, laborCents: 0, laborHoursX10000: null };
   }
   return {
     kind: l.kind,
@@ -118,7 +118,7 @@ function cleanLine(l: LineInput, i: number) {
     materialCents: l.materialCents,
     costCents: l.costCents,
     laborCents: l.laborCents,
-    laborHoursX100: l.laborHoursX100,
+    laborHoursX10000: l.laborHoursX10000,
   };
 }
 

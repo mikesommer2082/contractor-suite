@@ -46,7 +46,7 @@ export default async function AssembliesPage({ searchParams }: { searchParams: P
                   <td style={{ textAlign: "right" }}>{formatCents(a.price.materialCents)}</td>
                   <td className="hide-sm" style={{ textAlign: "right" }}>
                     {formatCents(a.price.laborCents)}
-                    {a.price.laborHoursX100 !== null ? <div className="note" style={{ fontSize: ".75rem" }}>+ {formatHours(a.price.laborHoursX100)}</div> : null}
+                    {a.price.laborHoursX10000 !== null ? <div className="note" style={{ fontSize: ".75rem" }}>+ {formatHours(a.price.laborHoursX10000)}</div> : null}
                   </td>
                   <td style={{ textAlign: "right", fontWeight: 700 }}>{formatCents(a.price.materialCents + a.price.laborCents)}</td>
                 </tr>

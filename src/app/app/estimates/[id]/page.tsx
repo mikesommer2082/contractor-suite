@@ -41,20 +41,20 @@ export default async function EstimatePage({ params }: { params: Promise<{ id: s
         notes: estimate.notes ?? "",
         lines: lines.map((l) => ({
           kind: l.kind, itemId: l.itemId, assemblyId: l.assemblyId, description: l.description, unit: l.unit ?? "", qtyX1000: l.qtyX1000,
-          materialCents: l.materialCents, costCents: l.costCents, laborCents: l.laborCents, laborHoursX100: l.laborHoursX100,
+          materialCents: l.materialCents, costCents: l.costCents, laborCents: l.laborCents, laborHoursX10000: l.laborHoursX10000,
         })),
       }}
       assemblies={asms.map((a) => ({
         id: a.id, name: a.name, unit: a.unit,
-        materialCents: a.price.materialCents, costCents: a.price.costCents, laborCents: a.price.laborCents, laborHoursX100: a.price.laborHoursX100,
+        materialCents: a.price.materialCents, costCents: a.price.costCents, laborCents: a.price.laborCents, laborHoursX10000: a.price.laborHoursX10000,
         components: a.components.map((c) => ({ itemId: c.itemId, qtyX1000: c.qtyX1000 })),
-        extraLaborCents: a.laborCents, extraLaborHoursX100: a.laborHoursX100,
+        extraLaborCents: a.laborCents, extraLaborHoursX10000: a.laborHoursX10000,
       }))}
       categories={cats.map((c) => ({ id: c.id, name: c.label, markupBp: c.markupBp }))}
       customers={custs.map((c) => ({ id: c.id, name: c.name, phone: c.cellPhone || c.phone || "", address: c.address ?? "" }))}
       items={items.map((i) => ({
         id: i.id, name: i.name, unit: i.unit, categoryName: i.categoryName, skus: i.links.map((l) => l.sku).filter(Boolean).join(" "),
-        sellCents: i.priced.sellCents, costCents: i.priced.costCents, laborCents: i.priced.laborCents, laborHoursX100: i.priced.laborHoursX100,
+        sellCents: i.priced.sellCents, costCents: i.priced.costCents, laborCents: i.priced.laborCents, laborHoursX10000: i.priced.laborHoursX10000,
       }))}
     />
   );
