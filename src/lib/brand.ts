@@ -3,5 +3,5 @@
 export const BRAND = {
   name: "Bidwell",
   short: "B",
-  tagline: "Pricing, estimates and billing for general contractors",
+  tagline: "Estimating software for small general contractors",
 };
