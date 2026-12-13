@@ -12,7 +12,12 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
     <>
       <div className="row" style={{ justifyContent: "space-between", marginBottom: 12 }}>
         <h1 style={{ margin: 0 }}>Customers</h1>
-        {can(ctx.role, "data.edit") ? <Link className="btn" href="/app/customers/new">Add customer</Link> : null}
+        {can(ctx.role, "data.edit") ? (
+          <div className="row">
+            <Link className="btn" href="/app/customers/new">Add customer</Link>
+            <Link className="btn secondary" href="/app/customers/import">Import</Link>
+          </div>
+        ) : null}
       </div>
       <form className="card row" method="get" style={{ padding: 12 }}>
         <input name="q" defaultValue={q} placeholder="Search by name, phone, email or address" style={{ flex: "1 1 240px", width: "auto" }} />

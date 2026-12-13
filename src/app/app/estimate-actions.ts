@@ -138,3 +138,18 @@ export async function createItemFromEstimateAction(f: NewItemFields): Promise<Ne
     return { error: errorState(err).error };
   }
 }
+
+export async function importCustomersAction(_: unknown, form: FormData): Promise<FormState & { errors?: string[] }> {
+  const { ctx } = await requireContext();
+  const file = form.get("file");
+  if (!(file instanceof File) || file.size === 0) return { error: "Choose a CSV file to import." };
+  if (file.size > 2_000_000) return { error: "That file is too big. Split it into files under 2 MB." };
+  try {
+    const { importCustomersCsv } = await import("@/server/customers");
+    const r = await importCustomersCsv(await getDb(), ctx, await file.text());
+    revalidatePath("/app/customers");
+    return { ok: `Added ${r.created}, filled in details for ${r.updated}, skipped ${r.skipped} already up to date or blank.`, errors: r.errors };
+  } catch (err) {
+    return errorState(err);
+  }
+}
