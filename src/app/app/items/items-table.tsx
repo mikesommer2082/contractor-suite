@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState, useTransition } from "react";
-import { formatCents, formatHours, formatPercentBp } from "@/lib/money";
+import { formatCents, formatHours, formatPercentBp, formatQty } from "@/lib/money";
 import { RETAILER_LABEL } from "@/lib/retailers";
 import { moveItemsAction, planRefreshAction, startRefreshAction } from "../pricing-actions";
 import type { RefreshPlan } from "@/server/refresh";
@@ -20,7 +20,7 @@ type Row = {
   laborCents: number;
   laborHoursX100: number | null;
   totalCents: number | null;
-  links: { retailer: Retailer; priceCents: number | null; pricedAt: string | null; lastError: string | null; url: string }[];
+  links: { retailer: Retailer; priceCents: number | null; unitPriceCents: number | null; packQtyX1000: number | null; pricedAt: string | null; lastError: string | null; url: string }[];
 };
 
 const STORES: Retailer[] = ["homedepot", "lowes", "menards"];
@@ -162,8 +162,13 @@ export function ItemsTable({ items, categories, canEdit, filtered }: { items: Ro
                       {!l ? <span className="note">—</span> : (
                         <>
                           <a href={l.url} target="_blank" rel="noreferrer" style={{ color: i.costFrom === s ? "var(--ok)" : undefined, fontWeight: i.costFrom === s ? 700 : 400 }}>
-                            {l.priceCents === null ? "link" : formatCents(l.priceCents)}
+                            {l.priceCents === null ? "link" : formatCents(l.unitPriceCents)}
                           </a>
+                          {l.packQtyX1000 ? (
+                            <div className="note" style={{ fontSize: ".75rem" }} title="Store price for the package ÷ units per package">
+                              {l.priceCents === null ? "" : `${formatCents(l.priceCents)} `}per {formatQty(l.packQtyX1000)}
+                            </div>
+                          ) : null}
                           {l.lastError ? <span title={l.lastError} style={{ color: "var(--danger)" }}> !</span> : null}
                           <div className="note" style={{ fontSize: ".75rem" }}>{ago(l.pricedAt)}</div>
                         </>

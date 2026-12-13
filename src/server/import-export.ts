@@ -7,13 +7,13 @@ import { UserError } from "./errors";
 import { listItems, createItem, updateItem, type ItemInput } from "./items";
 import { listCategories } from "./categories";
 import { parseCsv, toCsv } from "@/lib/csv";
-import { parseDollars, parseHours, parsePercent } from "@/lib/money";
+import { formatQty, parseDollars, parseHours, parsePackQty, parsePercent } from "@/lib/money";
 
 // Spreadsheet import and export of the pricing database.
 
 export const EXPORT_HEADERS = [
   "name", "unit", "category", "subcategory", "category_markup_pct", "markup_override_pct", "labor", "labor_hours", "cost_source", "manual_cost",
-  "homedepot_url", "lowes_url", "menards_url", "homedepot_price", "lowes_price", "menards_price", "cost", "sell", "total", "notes",
+  "homedepot_url", "lowes_url", "menards_url", "homedepot_per_package", "lowes_per_package", "menards_per_package", "homedepot_price", "lowes_price", "menards_price", "cost", "sell", "total", "notes",
 ];
 
 const dollars = (c: number | null) => (c === null ? "" : (c / 100).toFixed(2));
@@ -33,6 +33,7 @@ export async function exportCsv(db: Db, ctx: TenantContext): Promise<string> {
     rows.push([
       i.name, i.unit, ...catCols(i.categoryId), pct(i.categoryMarkupBp), pct(i.markupBpOverride), i.laborHoursX100 === null ? dollars(i.laborCents) : "", i.laborHoursX100 === null ? "" : String(i.laborHoursX100 / 100), i.costSource, dollars(i.manualCostCents),
       link("homedepot")?.url ?? "", link("lowes")?.url ?? "", link("menards")?.url ?? "",
+      formatQty(link("homedepot")?.packQtyX1000), formatQty(link("lowes")?.packQtyX1000), formatQty(link("menards")?.packQtyX1000),
       dollars(link("homedepot")?.priceCents ?? null), dollars(link("lowes")?.priceCents ?? null), dollars(link("menards")?.priceCents ?? null),
       dollars(i.priced.costCents), dollars(i.priced.sellCents), dollars(i.priced.totalCents), i.notes ?? "",
     ]);
@@ -56,6 +57,9 @@ const ALIASES: Record<string, string[]> = {
   lowes: ["lowesurl", "lowes", "loweslink"],
   menards: ["menardsurl", "menards", "menardslink"],
   notes: ["notes", "note", "comments"],
+  pack_homedepot: ["homedepotperpackage", "homedepotpack", "hdperpackage", "hdpack", "homedepotpackqty"],
+  pack_lowes: ["lowesperpackage", "lowespack", "lowespackqty"],
+  pack_menards: ["menardsperpackage", "menardspack", "menardspackqty"],
 };
 
 const norm = (h: string) => h.toLowerCase().replace(/[^a-z]/g, "");
@@ -122,6 +126,10 @@ export async function importCsv(db: Db, ctx: TenantContext, text: string): Promi
       if (!(COST_SOURCES as readonly string[]).includes(costSource)) throw new UserError(`cost source "${get(r, "costSource")}" should be lowest, homedepot, lowes, menards or manual`);
       const links: Partial<Record<Retailer, string>> = {};
       for (const retailer of RETAILERS) links[retailer] = get(r, retailer);
+      const packs: Partial<Record<Retailer, number | null>> = {};
+      for (const retailer of RETAILERS) {
+        try { packs[retailer] = parsePackQty(get(r, `pack_${retailer}`)); } catch (e) { throw new UserError(`${retailer} per package: ${e instanceof Error ? e.message : "not a number"}`); }
+      }
       const input: ItemInput = {
         name,
         unit: get(r, "unit"),
@@ -133,6 +141,7 @@ export async function importCsv(db: Db, ctx: TenantContext, text: string): Promi
         manualCostCents: parseDollars(get(r, "manualCost")),
         notes: get(r, "notes"),
         links,
+        packs,
       };
       const existing = itemByName.get(name.toLowerCase());
       const old = existing ? current.get(existing) : undefined;
@@ -149,6 +158,7 @@ export async function importCsv(db: Db, ctx: TenantContext, text: string): Promi
           manualCostCents: has("manualCost") ? input.manualCostCents : old.manualCostCents,
           notes: has("notes") ? input.notes : old.notes ?? "",
           links: Object.fromEntries(RETAILERS.map((rt) => [rt, has(rt) ? links[rt] : old.links.find((l) => l.retailer === rt)?.url ?? ""])),
+          packs: Object.fromEntries(RETAILERS.map((rt) => [rt, has(`pack_${rt}`) ? packs[rt] ?? null : old.links.find((l) => l.retailer === rt)?.packQtyX1000 ?? null])),
         };
         await updateItem(db, ctx, existing, keep);
         result.updated++;

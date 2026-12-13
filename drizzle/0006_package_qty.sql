@@ -1,0 +1,1 @@
+ALTER TABLE `item_store_links` ADD `pack_qty_x1000` int;

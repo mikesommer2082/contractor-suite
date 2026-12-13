@@ -7,6 +7,7 @@ import { listCategories } from "./categories";
 import { NotFoundError, UserError } from "./errors";
 import { productIdFromUrl, retailerFromUrl, RETAILER_LABEL } from "@/lib/retailers";
 import { priceItem, type StorePrices } from "@/lib/pricing";
+import { perUnitCents } from "@/lib/money";
 
 // Items in the company's pricing database. Every query is filtered by ctx.companyId.
 
@@ -21,13 +22,18 @@ export type ItemInput = {
   manualCostCents: number | null;
   notes: string;
   links: Partial<Record<Retailer, string>>;
+  // Units per store package, in thousandths; blank (null) means 1.
+  packs?: Partial<Record<Retailer, number | null>>;
 };
 
 export type StoreLinkView = {
   retailer: Retailer;
   url: string;
   productId: string | null;
+  // The store's price for its package, and that price per item unit.
   priceCents: number | null;
+  packQtyX1000: number | null;
+  unitPriceCents: number | null;
   pricedAt: Date | null;
   inStock: boolean | null;
   lastError: string | null;
@@ -65,14 +71,18 @@ function clean(input: ItemInput) {
   if (laborHoursX100 !== null && (laborHoursX100 < 0 || laborHoursX100 > 100000)) throw new UserError("Labor hours must be between 0 and 1000.");
   if (input.laborCents < 0 || (input.manualCostCents ?? 0) < 0) throw new UserError("Amounts can't be negative.");
   if (input.markupBpOverride !== null && (input.markupBpOverride < 0 || input.markupBpOverride > 100000)) throw new UserError("Markup must be between 0% and 1000%.");
-  const links: { retailer: Retailer; url: string; productId: string }[] = [];
+  // packQtyX1000 undefined = leave the stored package size alone (callers that don't send packs).
+  const links: LinkInput[] = [];
   for (const retailer of RETAILERS) {
     const url = (input.links[retailer] ?? "").trim();
     if (!url) continue;
     if (retailerFromUrl(url) !== retailer) throw new UserError(`The ${RETAILER_LABEL[retailer]} link must be a ${RETAILER_LABEL[retailer]} product page.`);
     const productId = productIdFromUrl(retailer, url);
     if (!productId) throw new UserError(`Couldn't find the product number in the ${RETAILER_LABEL[retailer]} link. Copy the link from the product's own page.`);
-    links.push({ retailer, url: url.slice(0, 1000), productId });
+    let packQtyX1000 = input.packs ? input.packs[retailer] ?? null : undefined;
+    if (packQtyX1000 != null && (packQtyX1000 <= 0 || packQtyX1000 > 1_000_000_000)) throw new UserError("Units per package must be between 0.001 and 1,000,000.");
+    if (packQtyX1000 === 1000) packQtyX1000 = null;
+    links.push({ retailer, url: url.slice(0, 1000), productId, packQtyX1000 });
   }
   return {
     values: {
@@ -90,19 +100,24 @@ function clean(input: ItemInput) {
   };
 }
 
-async function writeLinks(db: Db, ctx: TenantContext, itemId: number, links: { retailer: Retailer; url: string; productId: string }[]) {
+type LinkInput = { retailer: Retailer; url: string; productId: string; packQtyX1000: number | null | undefined };
+
+async function writeLinks(db: Db, ctx: TenantContext, itemId: number, links: LinkInput[]) {
   const existing = await db.select().from(itemStoreLinks).where(and(eq(itemStoreLinks.itemId, itemId), eq(itemStoreLinks.companyId, ctx.companyId)));
   for (const retailer of RETAILERS) {
     const want = links.find((l) => l.retailer === retailer);
     const have = existing.find((l) => l.retailer === retailer);
     if (!want && have) await db.delete(itemStoreLinks).where(eq(itemStoreLinks.id, have.id));
-    else if (want && !have) await db.insert(itemStoreLinks).values({ companyId: ctx.companyId, itemId, ...want });
+    else if (want && !have) await db.insert(itemStoreLinks).values({ companyId: ctx.companyId, itemId, ...want, packQtyX1000: want.packQtyX1000 ?? null });
     else if (want && have && (have.url !== want.url || have.productId !== want.productId)) {
       // A new product link means the old price no longer applies.
       await db
         .update(itemStoreLinks)
-        .set({ url: want.url, productId: want.productId, priceCents: null, regularPriceCents: null, inStock: null, pricedAt: null, lastError: null })
+        .set({ url: want.url, productId: want.productId, ...(want.packQtyX1000 !== undefined ? { packQtyX1000: want.packQtyX1000 } : {}), priceCents: null, regularPriceCents: null, inStock: null, pricedAt: null, lastError: null })
         .where(eq(itemStoreLinks.id, have.id));
+    } else if (want && have && want.packQtyX1000 !== undefined && have.packQtyX1000 !== want.packQtyX1000) {
+      // Same product, new package size: the store price still applies.
+      await db.update(itemStoreLinks).set({ packQtyX1000: want.packQtyX1000 }).where(eq(itemStoreLinks.id, have.id));
     }
   }
 }
@@ -182,9 +197,13 @@ export async function listItems(db: Db, ctx: TenantContext, filter: ItemFilter =
     const categoryMarkupBp = cat?.markupBp;
     const links = linkRows
       .filter((l) => l.itemId === item.id)
-      .map((l) => ({ retailer: l.retailer, url: l.url, productId: l.productId, priceCents: l.priceCents, pricedAt: l.pricedAt, inStock: l.inStock, lastError: l.lastError }));
+      .map((l) => ({
+        retailer: l.retailer, url: l.url, productId: l.productId, priceCents: l.priceCents, packQtyX1000: l.packQtyX1000,
+        unitPriceCents: perUnitCents(l.priceCents, l.packQtyX1000), pricedAt: l.pricedAt, inStock: l.inStock, lastError: l.lastError,
+      }));
+    // Costs compare and use the price per unit, so a 100-pack and a 50-pack compare fairly.
     const prices: StorePrices = {};
-    for (const l of links) prices[l.retailer] = l.priceCents;
+    for (const l of links) prices[l.retailer] = l.unitPriceCents;
     return {
       id: item.id,
       name: item.name,

@@ -6,6 +6,7 @@ import { listCategories } from "@/server/categories";
 import { listItems } from "@/server/items";
 import { can } from "@/server/permissions";
 import { ItemForm } from "../item-form";
+import { formatQty } from "@/lib/money";
 
 const dollars = (c: number | null) => (c === null ? "" : (c / 100).toFixed(2));
 
@@ -18,6 +19,7 @@ export default async function ItemPage({ params, searchParams }: { params: Promi
   if (!item) notFound();
   const cats = await listCategories(db, ctx);
   const link = (r: "homedepot" | "lowes" | "menards") => item.links.find((l) => l.retailer === r)?.url ?? "";
+  const pack = (r: "homedepot" | "lowes" | "menards") => formatQty(item.links.find((l) => l.retailer === r)?.packQtyX1000);
   return (
     <>
       <div className="row" style={{ justifyContent: "space-between", marginBottom: 12 }}>
@@ -40,7 +42,8 @@ export default async function ItemPage({ params, searchParams }: { params: Promi
           manualCost: dollars(item.manualCostCents),
           notes: item.notes ?? "",
           links: { homedepot: link("homedepot"), lowes: link("lowes"), menards: link("menards") },
-          prices: item.links.map((l) => ({ retailer: l.retailer, priceCents: l.priceCents, pricedAt: l.pricedAt ? l.pricedAt.toISOString() : null, lastError: l.lastError })),
+          packs: { homedepot: pack("homedepot"), lowes: pack("lowes"), menards: pack("menards") },
+          prices: item.links.map((l) => ({ retailer: l.retailer, priceCents: l.priceCents, unitPriceCents: l.unitPriceCents, pricedAt: l.pricedAt ? l.pricedAt.toISOString() : null, lastError: l.lastError })),
           priced: item.priced,
         }}
       />

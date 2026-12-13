@@ -162,7 +162,11 @@ export const itemStoreLinks = mysqlTable(
     retailer: mysqlEnum("retailer", RETAILERS).notNull(),
     url: varchar("url", { length: 1000 }).notNull(),
     productId: varchar("product_id", { length: 40 }),
+    // Store price as listed (for the whole package).
     priceCents: int("price_cents"),
+    // How many of the item's units come in the store's package (thousandths: 100000 = 100).
+    // Blank means 1. The item's cost per unit is the store price divided by this.
+    packQtyX1000: int("pack_qty_x1000"),
     regularPriceCents: int("regular_price_cents"),
     inStock: boolean("in_stock"),
     storeNumber: varchar("store_number", { length: 20 }),

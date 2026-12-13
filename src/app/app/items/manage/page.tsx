@@ -3,6 +3,7 @@ import { requireContext } from "@/server/session";
 import { listItems } from "@/server/items";
 import { listCategories } from "@/server/categories";
 import { can } from "@/server/permissions";
+import { formatQty } from "@/lib/money";
 import { ItemManager, type ManagerItem } from "./item-manager";
 
 const d = (c: number | null) => (c === null ? "" : (c / 100).toFixed(2));
@@ -13,6 +14,7 @@ export default async function ItemManagerPage() {
   const [list, cats] = await Promise.all([listItems(db, ctx), listCategories(db, ctx)]);
   const items: ManagerItem[] = list.map((i) => {
     const link = (r: string) => i.links.find((l) => l.retailer === r)?.url ?? "";
+    const pack = (r: string) => formatQty(i.links.find((l) => l.retailer === r)?.packQtyX1000);
     return {
       id: i.id,
       name: i.name,
@@ -27,6 +29,9 @@ export default async function ItemManagerPage() {
       homedepot: link("homedepot"),
       lowes: link("lowes"),
       menards: link("menards"),
+      pack_homedepot: pack("homedepot"),
+      pack_lowes: pack("lowes"),
+      pack_menards: pack("menards"),
       costCents: i.priced.costCents,
       sellCents: i.priced.sellCents,
     };

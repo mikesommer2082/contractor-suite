@@ -12,7 +12,8 @@ import { planRefresh, startRefresh, type RefreshPlan } from "@/server/refresh";
 import { importCsv, type ImportResult } from "@/server/import-export";
 import { apifyConfigured, realApify } from "@/server/apify";
 import { appUrl } from "@/server/mail";
-import { parseDollars, parseHours, parsePercent } from "@/lib/money";
+import { parseDollars, parseHours, parsePackQty, parsePercent } from "@/lib/money";
+import { RETAILER_LABEL } from "@/lib/retailers";
 import { RETAILERS, type Retailer } from "@/db/schema";
 import { UserError } from "@/server/errors";
 
@@ -29,6 +30,14 @@ function percent(form: FormData, name: string, label: string) {
     return parsePercent(field(form, name));
   } catch {
     throw new UserError(`${label} must be a percentage like 25 or 12.5.`);
+  }
+}
+
+function packQty(form: FormData, name: string, store: string) {
+  try {
+    return parsePackQty(field(form, name));
+  } catch (e) {
+    throw new UserError(`${store} units per package: ${e instanceof Error ? e.message : "enter a number like 100"}`);
   }
 }
 
@@ -53,6 +62,7 @@ function itemInput(form: FormData): ItemInput {
     manualCostCents: money(form, "manualCost", "Manual cost"),
     notes: field(form, "notes"),
     links: Object.fromEntries(RETAILERS.map((r) => [r, field(form, `link_${r}`)])) as Record<Retailer, string>,
+    packs: Object.fromEntries(RETAILERS.map((r) => [r, packQty(form, `pack_${r}`, RETAILER_LABEL[r])])),
   };
 }
 
@@ -205,6 +215,7 @@ export type ManagerRow = {
   id: number | null;
   name: string; unit: string; categoryId: string; costSource: string; manualCost: string; markupOverride: string;
   labor: string; laborType: string; notes: string; homedepot: string; lowes: string; menards: string;
+  pack_homedepot: string; pack_lowes: string; pack_menards: string;
 };
 
 export async function saveManagerRowsAction(rows: ManagerRow[]): Promise<{ key: string; id?: number; error?: string }[]> {

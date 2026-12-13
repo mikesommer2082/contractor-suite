@@ -49,7 +49,7 @@ export default async function ItemsPage({ searchParams }: { searchParams: Promis
           laborCents: i.priced.laborCents,
           laborHoursX100: i.priced.laborHoursX100,
           totalCents: i.priced.totalCents,
-          links: i.links.map((l) => ({ retailer: l.retailer, priceCents: l.priceCents, pricedAt: l.pricedAt ? l.pricedAt.toISOString() : null, lastError: l.lastError, url: l.url })),
+          links: i.links.map((l) => ({ retailer: l.retailer, priceCents: l.priceCents, unitPriceCents: l.unitPriceCents, packQtyX1000: l.packQtyX1000, pricedAt: l.pricedAt ? l.pricedAt.toISOString() : null, lastError: l.lastError, url: l.url })),
         }))}
         categories={cats.map((c) => ({ id: c.id, name: c.label }))}
         canEdit={edit}

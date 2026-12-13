@@ -13,7 +13,7 @@ type Field = keyof Omit<ManagerRow, "key" | "id">;
 let seq = 1;
 const blank = (): Row => ({
   key: `new-${seq++}`, id: null, name: "", unit: "ea", categoryId: "", costSource: "manual", manualCost: "", markupOverride: "",
-  labor: "", laborType: "dollars", notes: "", homedepot: "", lowes: "", menards: "", costCents: null, sellCents: null, dirty: true,
+  labor: "", laborType: "dollars", notes: "", homedepot: "", lowes: "", menards: "", pack_homedepot: "", pack_lowes: "", pack_menards: "", costCents: null, sellCents: null, dirty: true,
 });
 
 export function ItemManager({ items, categories, canEdit }: { items: ManagerItem[]; categories: { id: number; name: string; markupBp: number }[]; canEdit: boolean }) {
@@ -51,8 +51,8 @@ export function ItemManager({ items, categories, canEdit }: { items: ManagerItem
     setBusy(true);
     setMessage({});
     try {
-      const res = await saveManagerRowsAction(dirty.map(({ key, id, name, unit, categoryId, costSource, manualCost, markupOverride, labor, laborType, notes, homedepot, lowes, menards }) =>
-        ({ key, id, name, unit, categoryId, costSource, manualCost, markupOverride, labor, laborType, notes, homedepot, lowes, menards })));
+      const res = await saveManagerRowsAction(dirty.map(({ key, id, name, unit, categoryId, costSource, manualCost, markupOverride, labor, laborType, notes, homedepot, lowes, menards, pack_homedepot, pack_lowes, pack_menards }) =>
+        ({ key, id, name, unit, categoryId, costSource, manualCost, markupOverride, labor, laborType, notes, homedepot, lowes, menards, pack_homedepot, pack_lowes, pack_menards })));
       const byKey = new Map(res.map((r) => [r.key, r]));
       const failed = res.filter((r) => r.error).length;
       setRows((rs) => rs.map((r) => {
@@ -107,7 +107,7 @@ export function ItemManager({ items, categories, canEdit }: { items: ManagerItem
           <PricingViews current="edit" />
         </div>
       </div>
-      <p className="note" style={{ marginTop: -6 }}>Edit any cell, then click Save changes. Changed rows are highlighted. Prices are refreshed from the price list page.</p>
+      <p className="note" style={{ marginTop: -6 }}>Edit any cell, then click Save changes. Changed rows are highlighted. &quot;Per pkg&quot; is how many units come in the store&apos;s package (blank = 1); the cost is the store price divided by it. Prices are refreshed from the price list page.</p>
       <div className="card row" style={{ padding: 12, position: "sticky", top: 0, zIndex: 3 }}>
         <input placeholder="Filter by name, category or notes" value={filter} onChange={(e) => setFilter(e.target.value)} style={{ flex: "1 1 220px", width: "auto" }} />
         {canEdit ? (
@@ -120,17 +120,17 @@ export function ItemManager({ items, categories, canEdit }: { items: ManagerItem
       </div>
       {message.error ? <p className="error" role="alert">{message.error}</p> : message.ok ? <p className="ok" role="status">{message.ok}</p> : null}
       <div className="card" style={{ padding: 0, overflowX: "auto" }}>
-        <table style={{ minWidth: 1700 }}>
+        <table style={{ minWidth: 1900 }}>
           <thead>
             <tr>
               <th style={td}><input type="checkbox" aria-label="Select all" style={{ width: "auto" }} checked={shown.length > 0 && shown.every((r) => selected.has(r.key))} onChange={(e) => setSelected(e.target.checked ? new Set(shown.map((r) => r.key)) : new Set())} /></th>
               <th style={td}>Name</th><th style={td}>Unit</th><th style={td}>Category</th><th style={td}>Cost from</th><th style={td}>Manual cost $</th>
-              <th style={td}>Markup % (override)</th><th style={td}>Labor</th><th style={td}>Labor in</th><th style={td}>Home Depot link</th><th style={td}>Lowe&apos;s link</th>
-              <th style={td}>Menards link</th><th style={td}>Notes</th><th style={{ ...td, textAlign: "right" }}>Cost</th><th style={{ ...td, textAlign: "right" }}>Sell</th>
+              <th style={td}>Markup % (override)</th><th style={td}>Labor</th><th style={td}>Labor in</th><th style={td}>Home Depot link</th><th style={td} title="Units per package">HD per pkg</th><th style={td}>Lowe&apos;s link</th><th style={td} title="Units per package">Lowe&apos;s per pkg</th>
+              <th style={td}>Menards link</th><th style={td} title="Units per package">Menards per pkg</th><th style={td}>Notes</th><th style={{ ...td, textAlign: "right" }}>Cost</th><th style={{ ...td, textAlign: "right" }}>Sell</th>
             </tr>
           </thead>
           <tbody>
-            {shown.length === 0 ? <tr><td colSpan={15} className="note" style={{ padding: 16 }}>{rows.length ? "No items match the filter." : "No items yet. Click + Add row."}</td></tr> : null}
+            {shown.length === 0 ? <tr><td colSpan={18} className="note" style={{ padding: 16 }}>{rows.length ? "No items match the filter." : "No items yet. Click + Add row."}</td></tr> : null}
             {shown.map((r) => (
               <tr key={r.key} style={{ background: r.error ? "var(--danger-soft)" : r.dirty ? "var(--changed)" : undefined }}>
                 <td style={td}><input type="checkbox" aria-label={`Select ${r.name}`} style={{ width: "auto", marginTop: 8 }} checked={selected.has(r.key)} onChange={(e) => setSelected((s) => { const n = new Set(s); if (e.target.checked) n.add(r.key); else n.delete(r.key); return n; })} /></td>
@@ -146,8 +146,11 @@ export function ItemManager({ items, categories, canEdit }: { items: ManagerItem
                 <td style={td}>{inp(r, "labor", 70, { inputMode: "decimal" })}</td>
                 <td style={td}>{sel(r, "laborType", [["dollars", "$"], ["hours", "hours"]], 80)}</td>
                 <td style={td}>{inp(r, "homedepot", 180, { type: "url" })}</td>
+                <td style={td}>{inp(r, "pack_homedepot", 60, { inputMode: "decimal", placeholder: "1" })}</td>
                 <td style={td}>{inp(r, "lowes", 180, { type: "url" })}</td>
+                <td style={td}>{inp(r, "pack_lowes", 60, { inputMode: "decimal", placeholder: "1" })}</td>
                 <td style={td}>{inp(r, "menards", 180, { type: "url" })}</td>
+                <td style={td}>{inp(r, "pack_menards", 60, { inputMode: "decimal", placeholder: "1" })}</td>
                 <td style={td}>{inp(r, "notes", 160)}</td>
                 <td style={{ ...td, textAlign: "right", paddingTop: 10 }}>{r.dirty ? "" : formatCents(r.costCents)}</td>
                 <td style={{ ...td, textAlign: "right", paddingTop: 10 }}>{r.dirty ? "" : formatCents(r.sellCents)}</td>

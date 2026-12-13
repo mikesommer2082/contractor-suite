@@ -21,7 +21,9 @@ export type ItemFormData = {
   manualCost: string;
   notes: string;
   links: Record<Retailer, string>;
-  prices?: { retailer: Retailer; priceCents: number | null; pricedAt: string | null; lastError: string | null }[];
+  // Units per store package ("" = 1).
+  packs: Record<Retailer, string>;
+  prices?: { retailer: Retailer; priceCents: number | null; unitPriceCents: number | null; pricedAt: string | null; lastError: string | null }[];
   priced?: { costCents: number | null; costFrom: string | null; markupBp: number; sellCents: number | null; laborCents: number; laborHoursX100: number | null; totalCents: number | null };
 };
 
@@ -66,7 +68,7 @@ export function ItemForm({ item, categories, canEdit }: { item: ItemFormData; ca
             </select>
           </div>
           <div>
-            <label htmlFor="manualCost">Manual cost ($)</label>
+            <label htmlFor="manualCost">Manual cost per unit ($)</label>
             <input id="manualCost" name="manualCost" inputMode="decimal" placeholder="Only for manual" defaultValue={v("manualCost", item.manualCost)} disabled={!canEdit} />
           </div>
         </div>
@@ -88,17 +90,26 @@ export function ItemForm({ item, categories, canEdit }: { item: ItemFormData; ca
           </div>
         </div>
         <h2 style={{ marginTop: 20 }}>Store product links</h2>
-        <p className="note" style={{ marginTop: 0 }}>Paste the link to this product&apos;s page at each store. Leave blank for stores that don&apos;t carry it.</p>
+        <p className="note" style={{ marginTop: 0 }}>
+          Paste the link to this product&apos;s page at each store. Leave blank for stores that don&apos;t carry it.
+          If the store sells it by the box, bundle or roll, enter how many {item.unit || "units"} come in that package under &quot;Units per package&quot;. The cost per unit is the store price divided by it.
+        </p>
         {RETAILERS.map((r) => {
           const p = item.prices?.find((x) => x.retailer === r);
           return (
             <div key={r}>
               <label htmlFor={`link_${r}`}>
                 {RETAILER_LABEL[r]}
-                {p?.priceCents != null ? <span className="note" style={{ fontWeight: 400 }}> · {formatCents(p.priceCents)}{p.pricedAt ? ` on ${new Date(p.pricedAt).toLocaleDateString()}` : ""}</span> : null}
+                {p?.priceCents != null ? <span className="note" style={{ fontWeight: 400 }}> · {formatCents(p.priceCents)}{p.unitPriceCents !== p.priceCents ? ` (${formatCents(p.unitPriceCents)} per unit)` : ""}{p.pricedAt ? ` on ${new Date(p.pricedAt).toLocaleDateString()}` : ""}</span> : null}
                 {p?.lastError ? <span style={{ color: "var(--danger)", fontWeight: 400 }}> · {p.lastError}</span> : null}
               </label>
-              <input id={`link_${r}`} name={`link_${r}`} type="url" placeholder={`https://www.${r === "homedepot" ? "homedepot" : r}.com/…`} defaultValue={v(`link_${r}`, item.links[r])} disabled={!canEdit} />
+              <div className="row" style={{ flexWrap: "nowrap", alignItems: "flex-end" }}>
+                <input id={`link_${r}`} name={`link_${r}`} type="url" placeholder={`https://www.${r === "homedepot" ? "homedepot" : r}.com/…`} defaultValue={v(`link_${r}`, item.links[r])} disabled={!canEdit} style={{ flex: "1 1 auto" }} />
+                <div style={{ flex: "0 0 130px" }}>
+                  <label htmlFor={`pack_${r}`} className="note" style={{ margin: 0, fontSize: ".8rem" }}>Units per package</label>
+                  <input id={`pack_${r}`} name={`pack_${r}`} inputMode="decimal" placeholder="1" defaultValue={v(`pack_${r}`, item.packs[r])} disabled={!canEdit} />
+                </div>
+              </div>
             </div>
           );
         })}
