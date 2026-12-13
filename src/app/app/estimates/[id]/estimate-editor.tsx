@@ -12,11 +12,19 @@ import { ConfirmButton } from "@/components/confirm-button";
 type CustomerOpt = { id: number; name: string; phone: string; address: string };
 type ItemOpt = { id: number; name: string; unit: string; categoryName: string | null; sellCents: number | null; costCents: number | null; laborCents: number; laborHoursX100: number | null };
 type SavedLine = Omit<LineInput, "unit"> & { unit: string };
+export type AssemblyOpt = {
+  id: number; name: string; unit: string;
+  // Per assembly unit (labor dollars and hours include the items' labor).
+  materialCents: number; costCents: number; laborCents: number; laborHoursX100: number | null;
+  components: { itemId: number; qtyX1000: number }[];
+  extraLaborCents: number; extraLaborHoursX100: number | null;
+};
 
 type EditLine = {
   key: number;
   kind: LineKind;
   itemId: number | null;
+  assemblyId: number | null;
   description: string;
   unit: string;
   qty: string;
@@ -34,6 +42,7 @@ type Props = {
   };
   customers: CustomerOpt[];
   items: ItemOpt[];
+  assemblies: AssemblyOpt[];
   categories: { id: number; name: string; markupBp: number }[];
 };
 
@@ -43,7 +52,7 @@ let nextKey = 1;
 
 function toEdit(l: SavedLine): EditLine {
   return {
-    key: nextKey++, kind: l.kind, itemId: l.itemId, description: l.description, unit: l.unit,
+    key: nextKey++, kind: l.kind, itemId: l.itemId, assemblyId: l.assemblyId ?? null, description: l.description, unit: l.unit,
     qty: l.kind === "section" ? "" : formatQty(l.qtyX1000), material: dollars(l.materialCents), costCents: l.costCents,
     labor: l.laborCents ? dollars(l.laborCents) : "", hours: hoursStr(l.laborHoursX100),
   };
@@ -55,7 +64,7 @@ function toInput(l: EditLine, i: number): LineInput {
     try { return fn(); } catch { throw new Error(`Line ${i + 1}: ${what}`); }
   };
   return {
-    kind: l.kind, itemId: l.itemId, description: l.description, unit: l.unit,
+    kind: l.kind, itemId: l.itemId, assemblyId: l.assemblyId, description: l.description, unit: l.unit,
     qtyX1000: l.kind === "section" ? 0 : n(() => parseQty(l.qty), "quantity should be a number") ?? 0,
     materialCents: n(() => parseDollars(l.material), "price should be a dollar amount") ?? 0,
     costCents: l.costCents,
@@ -70,7 +79,13 @@ function matches(items: ItemOpt[], text: string) {
   return items.filter((it) => { const n = `${it.name} ${it.categoryName ?? ""}`.toLowerCase(); return words.every((w) => n.includes(w)); }).slice(0, 8);
 }
 
-export function EstimateEditor({ canEdit, estimate, customers: initialCustomers, items: initialItems, categories }: Props) {
+function matchAssemblies(list: AssemblyOpt[], text: string) {
+  const words = text.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  return list.filter((a) => words.every((w) => a.name.toLowerCase().includes(w))).slice(0, 5);
+}
+
+export function EstimateEditor({ canEdit, estimate, customers: initialCustomers, items: initialItems, assemblies, categories }: Props) {
   const [items, setItems] = useState(initialItems);
   const [newItem, setNewItem] = useState<NewItemFields | null>(null);
   const [newItemError, setNewItemError] = useState("");
@@ -97,7 +112,13 @@ export function EstimateEditor({ canEdit, estimate, customers: initialCustomers,
   const pending = useRef(false);
 
   const itemById = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
-  const found = useMemo(() => matches(items, search), [items, search]);
+  const asmById = useMemo(() => new Map(assemblies.map((a) => [a.id, a])), [assemblies]);
+  // Search results: matching assemblies first, then items.
+  const found = useMemo<({ type: "assembly"; a: AssemblyOpt } | { type: "item"; it: ItemOpt })[]>(
+    () => [...matchAssemblies(assemblies, search).map((a) => ({ type: "assembly" as const, a })), ...matches(items, search).map((it) => ({ type: "item" as const, it }))],
+    [assemblies, items, search],
+  );
+  const pick = (f: (typeof found)[number]) => (f.type === "assembly" ? addAssembly(f.a) : addItem(f.it));
 
   // Numbers for display: parse what can be parsed, treat the rest as 0.
   const safe = (f: () => number | null) => { try { return f() ?? 0; } catch { return 0; } };
@@ -188,8 +209,37 @@ export function EstimateEditor({ canEdit, estimate, customers: initialCustomers,
     if (l.kind !== "section") focusKey.current = key;
     setLines((ls) => [...ls, { ...l, key }]);
   };
+  const addAssembly = (a: AssemblyOpt) => {
+    add({ kind: "assembly", itemId: null, assemblyId: a.id, description: a.name, unit: a.unit, qty: "1", material: dollars(a.materialCents), costCents: a.costCents, labor: a.laborCents ? dollars(a.laborCents) : "", hours: hoursStr(a.laborHoursX100) });
+    setSearch("");
+    setHighlight(0);
+  };
+  // Replaces an assembly line with its items (quantities times the line's quantity).
+  const expand = (key: number) => setLines((ls) => {
+    const i = ls.findIndex((l) => l.key === key);
+    const l = ls[i];
+    const a = l?.assemblyId != null ? asmById.get(l.assemblyId) : undefined;
+    if (!l || !a) return ls;
+    const q = safe(() => parseQty(l.qty));
+    const parts: EditLine[] = a.components.flatMap((c) => {
+      const it = itemById.get(c.itemId);
+      if (!it) return [];
+      return [{
+        key: nextKey++, kind: "item" as const, itemId: it.id, assemblyId: null, description: it.name, unit: it.unit,
+        qty: formatQty(Math.round((c.qtyX1000 * q) / 1000)), material: dollars(it.sellCents ?? 0), costCents: it.costCents,
+        labor: it.laborHoursX100 === null && it.laborCents ? dollars(it.laborCents) : "", hours: hoursStr(it.laborHoursX100),
+      }];
+    });
+    if (a.extraLaborCents || a.extraLaborHoursX100) {
+      parts.push({
+        key: nextKey++, kind: "custom", itemId: null, assemblyId: null, description: `Labor: ${a.name}`, unit: a.unit, qty: l.qty,
+        material: "", costCents: null, labor: a.extraLaborCents ? dollars(a.extraLaborCents) : "", hours: hoursStr(a.extraLaborHoursX100),
+      });
+    }
+    return [...ls.slice(0, i), ...parts, ...ls.slice(i + 1)];
+  });
   const addItem = (it: ItemOpt) => {
-    add({ kind: "item", itemId: it.id, description: it.name, unit: it.unit, qty: "1", material: dollars(it.sellCents ?? 0), costCents: it.costCents, labor: it.laborHoursX100 === null && it.laborCents ? dollars(it.laborCents) : "", hours: hoursStr(it.laborHoursX100) });
+    add({ kind: "item", itemId: it.id, assemblyId: null, description: it.name, unit: it.unit, qty: "1", material: dollars(it.sellCents ?? 0), costCents: it.costCents, labor: it.laborHoursX100 === null && it.laborCents ? dollars(it.laborCents) : "", hours: hoursStr(it.laborHoursX100) });
     setSearch("");
     setHighlight(0);
   };
@@ -215,20 +265,29 @@ export function EstimateEditor({ canEdit, estimate, customers: initialCustomers,
       setNewItemBusy(false);
     }
   }
-  const addCustom = (description = "") => add({ kind: "custom", itemId: null, description, unit: "ea", qty: "1", material: "", costCents: null, labor: "", hours: "" });
-  const addSection = () => add({ kind: "section", itemId: null, description: "New section", unit: "", qty: "", material: "", costCents: null, labor: "", hours: "" });
+  const addCustom = (description = "") => add({ kind: "custom", itemId: null, assemblyId: null, description, unit: "ea", qty: "1", material: "", costCents: null, labor: "", hours: "" });
+  const addSection = () => add({ kind: "section", itemId: null, assemblyId: null, description: "New section", unit: "", qty: "", material: "", costCents: null, labor: "", hours: "" });
 
   // Has the item's price in the database moved since the line was added?
   function priceChange(l: EditLine) {
-    if (l.kind !== "item" || l.itemId === null) return null;
-    const it = itemById.get(l.itemId);
+    let it: { sellCents: number | null; costCents: number | null; laborCents: number; laborHoursX100: number | null } | undefined;
+    if (l.kind === "item" && l.itemId !== null) it = itemById.get(l.itemId);
+    else if (l.kind === "assembly" && l.assemblyId !== null) {
+      const a = asmById.get(l.assemblyId);
+      // Assembly labor can be dollars and hours together.
+      if (a) {
+        const mat = safe(() => parseDollars(l.material)), lab = safe(() => parseDollars(l.labor)), hrs = safe(() => parseHours(l.hours)) || null;
+        if (mat === a.materialCents && lab === a.laborCents && hrs === a.laborHoursX100) return null;
+        return { sellCents: a.materialCents, costCents: a.costCents, laborCents: a.laborCents, laborHoursX100: a.laborHoursX100, both: true };
+      }
+    }
     if (!it || it.sellCents === null) return null;
     const mat = safe(() => parseDollars(l.material));
     const lab = safe(() => parseDollars(l.labor));
     const hrs = safe(() => parseHours(l.hours)) || null;
     const itLab = it.laborHoursX100 === null ? it.laborCents : 0;
     if (mat === it.sellCents && lab === itLab && hrs === it.laborHoursX100) return null;
-    return it;
+    return { ...it, both: false };
   }
 
   const ro = !canEdit;
@@ -356,9 +415,15 @@ export function EstimateEditor({ canEdit, estimate, customers: initialCustomers,
                       <div className="note" style={{ fontSize: ".8rem", marginTop: 2 }}>
                         Database price is now {formatCents(changed.sellCents)}
                         {changed.laborHoursX100 !== null ? ` + ${formatHours(changed.laborHoursX100)}` : changed.laborCents ? ` + ${formatCents(changed.laborCents)} labor` : ""}.{" "}
-                        {canEdit ? <button type="button" className="btn small secondary" onClick={() => update(l.key, { material: dollars(changed.sellCents), costCents: changed.costCents, labor: changed.laborHoursX100 === null && changed.laborCents ? dollars(changed.laborCents) : "", hours: hoursStr(changed.laborHoursX100) })}>Update</button> : null}
+                        {canEdit ? <button type="button" className="btn small secondary" onClick={() => update(l.key, { material: dollars(changed.sellCents), costCents: changed.costCents, labor: (changed.both || changed.laborHoursX100 === null) && changed.laborCents ? dollars(changed.laborCents) : "", hours: hoursStr(changed.laborHoursX100) })}>Update</button> : null}
                       </div>
                     ) : l.kind === "custom" ? <div className="note" style={{ fontSize: ".75rem" }}>Custom line</div> : null}
+                    {l.kind === "assembly" ? (
+                      <div className="note" style={{ fontSize: ".75rem", marginTop: 2 }}>
+                        Assembly{l.assemblyId !== null && asmById.get(l.assemblyId) ? ` · ${asmById.get(l.assemblyId)!.components.length} items` : ""}
+                        {canEdit && l.assemblyId !== null && asmById.get(l.assemblyId) ? <>{" "}<button type="button" className="btn small secondary" onClick={() => expand(l.key)} title="Replace this line with the assembly's items">Show as separate items</button></> : null}
+                      </div>
+                    ) : null}
                   </td>
                   <td style={cell}><input aria-label="Quantity" inputMode="decimal" value={l.qty} ref={(el) => { if (el) qtyRefs.current.set(l.key, el); else qtyRefs.current.delete(l.key); }} onChange={(e) => update(l.key, { qty: e.target.value })} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); document.getElementById("item-search")?.focus(); } }} disabled={ro} /></td>
                   <td style={cell}><input aria-label="Unit" value={l.unit} onChange={(e) => update(l.key, { unit: e.target.value })} disabled={ro} /></td>
@@ -380,7 +445,7 @@ export function EstimateEditor({ canEdit, estimate, customers: initialCustomers,
             <div className="row">
               <input
                 id="item-search"
-                placeholder="Type an item name and press Enter to add it"
+                placeholder="Type an item or assembly name and press Enter to add it"
                 value={search}
                 autoComplete="off"
                 onChange={(e) => { setSearch(e.target.value); setHighlight(0); }}
@@ -390,7 +455,7 @@ export function EstimateEditor({ canEdit, estimate, customers: initialCustomers,
                   else if (e.key === "Escape") setSearch("");
                   else if (e.key === "Enter" && search.trim()) {
                     e.preventDefault();
-                    if (highlight < found.length) addItem(found[highlight]);
+                    if (highlight < found.length) pick(found[highlight]);
                     else { addCustom(search.trim()); setSearch(""); }
                   }
                 }}
@@ -440,11 +505,20 @@ export function EstimateEditor({ canEdit, estimate, customers: initialCustomers,
             ) : null}
             {search.trim() ? (
               <div className="card" role="listbox" style={{ position: "absolute", left: 12, right: 12, zIndex: 5, padding: 4, marginTop: 4, boxShadow: "0 6px 20px rgba(0,0,0,.12)" }}>
-                {found.map((it, i) => (
-                  <div key={it.id} role="option" aria-selected={i === highlight} onMouseDown={(e) => { e.preventDefault(); addItem(it); }} onMouseEnter={() => setHighlight(i)}
+                {found.map((f, i) => (
+                  <div key={f.type === "assembly" ? `a${f.a.id}` : f.it.id} role="option" aria-selected={i === highlight} onMouseDown={(e) => { e.preventDefault(); pick(f); }} onMouseEnter={() => setHighlight(i)}
                     style={{ padding: "8px 10px", borderRadius: 6, cursor: "pointer", background: i === highlight ? "var(--brand-soft)" : undefined, display: "flex", justifyContent: "space-between", gap: 12 }}>
-                    <span>{it.name} <span className="note">{it.categoryName ?? ""} · {it.unit}</span></span>
-                    <span>{formatCents(it.sellCents)}{it.laborHoursX100 !== null ? ` + ${formatHours(it.laborHoursX100)}` : it.laborCents ? ` + ${formatCents(it.laborCents)}` : ""}</span>
+                    {f.type === "assembly" ? (
+                      <>
+                        <span><span className="pill" style={{ marginRight: 6 }}>Assembly</span>{f.a.name} <span className="note">{f.a.components.length} items · per {f.a.unit}</span></span>
+                        <span>{formatCents(f.a.materialCents + f.a.laborCents)}{f.a.laborHoursX100 !== null ? ` + ${formatHours(f.a.laborHoursX100)}` : ""}</span>
+                      </>
+                    ) : (
+                      <>
+                        <span>{f.it.name} <span className="note">{f.it.categoryName ?? ""} · {f.it.unit}</span></span>
+                        <span>{formatCents(f.it.sellCents)}{f.it.laborHoursX100 !== null ? ` + ${formatHours(f.it.laborHoursX100)}` : f.it.laborCents ? ` + ${formatCents(f.it.laborCents)}` : ""}</span>
+                      </>
+                    )}
                   </div>
                 ))}
                 <div role="option" aria-selected={highlight === found.length} onMouseDown={(e) => { e.preventDefault(); addCustom(search.trim()); setSearch(""); }} onMouseEnter={() => setHighlight(found.length)}

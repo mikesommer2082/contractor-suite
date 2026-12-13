@@ -280,7 +280,40 @@ export const estimates = mysqlTable(
   (t) => [uniqueIndex("estimates_company_number_uq").on(t.companyId, t.number), index("estimates_customer_idx").on(t.customerId)],
 );
 
-export const LINE_KINDS = ["item", "custom", "section"] as const;
+// A saved group of items with quantities (e.g. "Interior wall, per ft"), added to an
+// estimate in one step. Priced live from the items, plus optional extra labor.
+export const assemblies = mysqlTable(
+  "assemblies",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    companyId: int("company_id").notNull().references(() => companies.id, { onDelete: "cascade" }),
+    name: varchar("name", { length: 200 }).notNull(),
+    unit: varchar("unit", { length: 30 }).notNull().default("ea"),
+    // Extra labor per assembly unit, on top of the items' own labor: dollars or hours.
+    laborCents: int("labor_cents").notNull().default(0),
+    laborHoursX100: int("labor_hours_x100"),
+    notes: varchar("notes", { length: 1000 }),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().onUpdateNow().notNull(),
+  },
+  (t) => [index("assemblies_company_idx").on(t.companyId, t.name)],
+);
+
+export const assemblyItems = mysqlTable(
+  "assembly_items",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    companyId: int("company_id").notNull().references(() => companies.id, { onDelete: "cascade" }),
+    assemblyId: int("assembly_id").notNull().references(() => assemblies.id, { onDelete: "cascade" }),
+    itemId: int("item_id").notNull().references(() => items.id, { onDelete: "cascade" }),
+    position: int("position").notNull(),
+    // Quantity of the item per one assembly unit, in thousandths.
+    qtyX1000: int("qty_x1000").notNull(),
+  },
+  (t) => [index("assembly_items_assembly_idx").on(t.assemblyId, t.position)],
+);
+
+export const LINE_KINDS = ["item", "custom", "section", "assembly"] as const;
 export type LineKind = (typeof LINE_KINDS)[number];
 
 // Estimate lines copy the item's prices when added, so a sent estimate doesn't
@@ -294,6 +327,7 @@ export const estimateLines = mysqlTable(
     position: int("position").notNull(),
     kind: mysqlEnum("kind", LINE_KINDS).notNull(),
     itemId: int("item_id").references(() => items.id, { onDelete: "set null" }),
+    assemblyId: int("assembly_id").references(() => assemblies.id, { onDelete: "set null" }),
     description: varchar("description", { length: 300 }).notNull(),
     unit: varchar("unit", { length: 30 }),
     // Quantity in thousandths: 1500 = 1.5.

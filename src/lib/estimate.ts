@@ -4,7 +4,7 @@
 //  tax            = materials × tax rate (labor is never taxed)
 
 export type LineForMath = {
-  kind: "item" | "custom" | "section";
+  kind: "item" | "custom" | "section" | "assembly";
   qtyX1000: number;
   materialCents: number;
   costCents: number | null;

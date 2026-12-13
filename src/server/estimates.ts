@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, inArray, like, max, or, type SQL } from "drizzle-orm";
 import type { Db } from "@/db";
-import { customers, estimateLines, estimates, items, ESTIMATE_STATUSES, LINE_KINDS, type EstimateStatus, type LineKind } from "@/db/schema";
+import { assemblies, customers, estimateLines, estimates, items, ESTIMATE_STATUSES, LINE_KINDS, type EstimateStatus, type LineKind } from "@/db/schema";
 import type { TenantContext } from "./context";
 import { assertCan } from "./permissions";
 import { NotFoundError, UserError } from "./errors";
@@ -13,6 +13,7 @@ import { estimateTotals } from "@/lib/estimate";
 export type LineInput = {
   kind: LineKind;
   itemId: number | null;
+  assemblyId?: number | null;
   description: string;
   unit: string;
   qtyX1000: number;
@@ -105,11 +106,12 @@ function cleanLine(l: LineInput, i: number) {
   if (!ints.every((n) => Number.isInteger(n) && Math.abs(n) <= BIG)) throw new UserError(`Line ${i + 1} has a number that's too big.`);
   if (l.qtyX1000 < 0) throw new UserError(`Line ${i + 1}: quantity can't be negative. Use a negative price for a discount.`);
   if (l.kind === "section") {
-    return { kind: l.kind, itemId: null, description, unit: null, qtyX1000: 0, materialCents: 0, costCents: null, laborCents: 0, laborHoursX100: null };
+    return { kind: l.kind, itemId: null, assemblyId: null, description, unit: null, qtyX1000: 0, materialCents: 0, costCents: null, laborCents: 0, laborHoursX100: null };
   }
   return {
     kind: l.kind,
     itemId: l.kind === "item" ? l.itemId : null,
+    assemblyId: l.kind === "assembly" ? l.assemblyId ?? null : null,
     description,
     unit: l.unit.trim().slice(0, 30) || null,
     qtyX1000: l.qtyX1000,
@@ -139,6 +141,13 @@ export async function saveEstimate(db: Db, ctx: TenantContext, id: number, input
     const found = await db.select({ id: items.id }).from(items).where(and(eq(items.companyId, ctx.companyId), inArray(items.id, itemIds)));
     const ok = new Set(found.map((f) => f.id));
     for (const l of lines) if (l.itemId !== null && !ok.has(l.itemId)) l.itemId = null;
+  }
+  // Same for assembly lines and this company's assemblies.
+  const asmIds = [...new Set(lines.map((l) => l.assemblyId).filter((x): x is number => x != null))];
+  if (asmIds.length) {
+    const found = await db.select({ id: assemblies.id }).from(assemblies).where(and(eq(assemblies.companyId, ctx.companyId), inArray(assemblies.id, asmIds)));
+    const ok = new Set(found.map((f) => f.id));
+    for (const l of lines) if (l.assemblyId != null && !ok.has(l.assemblyId)) l.assemblyId = null;
   }
 
   let customerId = input.customerId;

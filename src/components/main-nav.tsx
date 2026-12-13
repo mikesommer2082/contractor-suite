@@ -7,6 +7,7 @@ const LINKS: [string, string][] = [
   ["/app/estimates", "Estimates"],
   ["/app/customers", "Customers"],
   ["/app/items", "Pricing"],
+  ["/app/assemblies", "Assemblies"],
   ["/app/categories", "Categories"],
   ["/app/stores", "Stores"],
   ["/app/team", "Team"],
