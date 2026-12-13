@@ -4,7 +4,7 @@ import { companySettings, itemStoreLinks, items, lookups, refreshJobs, refreshRu
 import type { TenantContext } from "./context";
 import { assertCan } from "./permissions";
 import { NotFoundError, UserError } from "./errors";
-import { ACTORS, FINISHED_BAD, FINISHED_OK, type ApifyApi } from "./apify";
+import { ACTORS, FINISHED_BAD, FINISHED_OK, type ApifyApi, splitIntoRuns, isMemoryLimitError, SPLIT_RUN_MEMORY_MB } from "./apify";
 import { enabledStores } from "./stores";
 
 // Price refresh: the Refresh button starts one Apify run per store and returns
@@ -52,8 +52,9 @@ export async function planRefresh(db: Db, ctx: TenantContext, itemIds: number[] 
   const on = new Set(stores.map((s) => s.retailer));
   const byRetailer = RETAILERS.filter((r) => on.has(r))
     .map((retailer) => {
-      const count = links.filter((l) => l.retailer === retailer).length;
-      return { retailer, count, estimateMicros: count ? ACTORS[retailer].estimateMicros(count) : 0 };
+      const mine = links.filter((l) => l.retailer === retailer);
+      const runs = splitIntoRuns([...new Set(mine.map((l) => l.productId!))], ACTORS[retailer]);
+      return { retailer, count: mine.length, estimateMicros: runs.reduce((a, ids) => a + ACTORS[retailer].estimateMicros(ids.length), 0) };
     })
     .filter((r) => r.count > 0);
   const [settings] = await db.select().from(companySettings).where(eq(companySettings.companyId, ctx.companyId));
@@ -86,34 +87,81 @@ export async function startRefresh(db: Db, ctx: TenantContext, apify: ApifyApi, 
 
   for (const { retailer } of plan.byRetailer) {
     const store = stores.find((s) => s.retailer === retailer)!;
-    const mine = links.filter((l) => l.retailer === retailer);
-    const [run] = await db.insert(refreshRuns).values({ companyId: ctx.companyId, jobId, retailer }).$returningId();
-    await db.insert(lookups).values(
-      mine.map((l) => ({
-        companyId: ctx.companyId,
-        userId: ctx.userId,
-        jobId,
-        runId: run.id,
-        itemId: l.itemId,
-        retailer,
-        productId: l.productId!,
-        storeNumber: store.storeNumber,
-      })),
-    );
-    const ids = [...new Set(mine.map((l) => l.productId!))];
     const spec = ACTORS[retailer];
-    try {
-      const started = await apify.startRun(spec.actor, spec.input(ids, { storeNumber: store.storeNumber, zip }), {
-        webhookUrl,
-        maxTotalChargeUsd: (spec.estimateMicros(ids.length) * 2) / 1_000_000 + 0.05,
-      });
-      await db.update(refreshRuns).set({ apifyRunId: started.id, datasetId: started.defaultDatasetId, status: "running" }).where(eq(refreshRuns.id, run.id));
-    } catch (err) {
-      await failRun(db, run.id, `Couldn't start the price reader: ${err instanceof Error ? err.message : String(err)}`);
+    const all = links.filter((l) => l.retailer === retailer);
+    // Several smaller runs per store read prices at the same time.
+    for (const ids of splitIntoRuns([...new Set(all.map((l) => l.productId!))], spec)) {
+      const wanted = new Set(ids);
+      const mine = all.filter((l) => wanted.has(l.productId!));
+      const [run] = await db.insert(refreshRuns).values({ companyId: ctx.companyId, jobId, retailer }).$returningId();
+      await db.insert(lookups).values(
+        mine.map((l) => ({
+          companyId: ctx.companyId,
+          userId: ctx.userId,
+          jobId,
+          runId: run.id,
+          itemId: l.itemId,
+          retailer,
+          productId: l.productId!,
+          storeNumber: store.storeNumber,
+        })),
+      );
+      await launchRun(db, apify, run.id, retailer, ids, { storeNumber: store.storeNumber, zip }, webhookUrl);
     }
   }
   await finishJobIfDone(db, jobId);
   return jobId;
+}
+
+// Starts one Apify run. If Apify is busy with other runs, the run waits ("starting",
+// with lastCheckedAt set) and startWaitingRuns tries again shortly.
+async function launchRun(
+  db: Db, apify: ApifyApi, runId: number, retailer: Retailer, ids: string[],
+  store: { storeNumber: string | null; zip: string | null }, webhookUrl?: string,
+) {
+  const spec = ACTORS[retailer];
+  const opts = { webhookUrl, maxTotalChargeUsd: (spec.estimateMicros(ids.length) * 2) / 1_000_000 + 0.05 };
+  const split = spec.batchSize < 10_000;
+  try {
+    let started;
+    try {
+      started = await apify.startRun(spec.actor, spec.input(ids, store), split ? { ...opts, memoryMbytes: SPLIT_RUN_MEMORY_MB } : opts);
+    } catch (err) {
+      // Some readers need more memory than we asked for: try again with their default.
+      if (!split || isMemoryLimitError(err)) throw err;
+      started = await apify.startRun(spec.actor, spec.input(ids, store), opts);
+    }
+    await db.update(refreshRuns).set({ apifyRunId: started.id, datasetId: started.defaultDatasetId, status: "running", lastCheckedAt: null }).where(eq(refreshRuns.id, runId));
+  } catch (err) {
+    if (isMemoryLimitError(err)) {
+      await db.update(refreshRuns).set({ status: "starting", lastCheckedAt: new Date() }).where(eq(refreshRuns.id, runId));
+      return;
+    }
+    await failRun(db, runId, `Couldn't start the price reader: ${err instanceof Error ? err.message : String(err)}`);
+  }
+}
+
+// Tries again to start runs that were waiting for Apify to have room.
+export async function startWaitingRuns(db: Db, apify: ApifyApi, jobId?: number) {
+  const before = new Date(Date.now() - 5_000);
+  const where = [eq(refreshRuns.status, "starting"), isNull(refreshRuns.apifyRunId), lt(refreshRuns.lastCheckedAt, before)];
+  if (jobId !== undefined) where.push(eq(refreshRuns.jobId, jobId));
+  const waiting = await db.select().from(refreshRuns).where(and(...where)).limit(10);
+  for (const run of waiting) {
+    // Claim it, so two checks at once don't both start it.
+    const claim = await db.update(refreshRuns).set({ lastCheckedAt: new Date() }).where(and(eq(refreshRuns.id, run.id), eq(refreshRuns.status, "starting"), eq(refreshRuns.lastCheckedAt, run.lastCheckedAt!)));
+    if (claim[0].affectedRows === 0) continue;
+    const pending = await db.select().from(lookups).where(and(eq(lookups.runId, run.id), eq(lookups.status, "queued")));
+    if (!pending.length) {
+      await failRun(db, run.id, "Nothing left to check");
+      await finishJobIfDone(db, run.jobId);
+      continue;
+    }
+    const [settings] = await db.select({ zip: companySettings.zip }).from(companySettings).where(eq(companySettings.companyId, run.companyId));
+    const ids = [...new Set(pending.map((l) => l.productId))];
+    await launchRun(db, apify, run.id, run.retailer, ids, { storeNumber: pending[0].storeNumber, zip: settings?.zip ?? null });
+    await finishJobIfDone(db, run.jobId);
+  }
 }
 
 async function failRun(db: Db, runId: number, error: string) {
@@ -199,6 +247,7 @@ export async function collectStaleRuns(db: Db, apify: ApifyApi, olderThanMs = 60
   const cutoff = new Date(Date.now() - olderThanMs);
   const stuckStart = new Date(Date.now() - 10 * 60_000);
   const tooOld = new Date(Date.now() - 2 * 3600_000);
+  await startWaitingRuns(db, apify);
   const starting = await db.select().from(refreshRuns).where(and(eq(refreshRuns.status, "starting"), lt(refreshRuns.startedAt, stuckStart)));
   for (const r of starting) {
     await failRun(db, r.id, "The price reader never started");
@@ -252,18 +301,17 @@ export async function getJob(db: Db, ctx: TenantContext, jobId: number, apify?: 
   const [job] = await db.select().from(refreshJobs).where(and(eq(refreshJobs.id, jobId), eq(refreshJobs.companyId, ctx.companyId)));
   if (!job) throw new NotFoundError("Refresh not found.");
   if (job.status === "running" && apify) {
-    const cutoff = new Date(Date.now() - 10_000);
+    await startWaitingRuns(db, apify, job.id);
+    const cutoff = new Date(Date.now() - 2_500);
     const runs = await db
       .select()
       .from(refreshRuns)
       .where(and(eq(refreshRuns.jobId, job.id), eq(refreshRuns.status, "running"), or(isNull(refreshRuns.lastCheckedAt), lt(refreshRuns.lastCheckedAt, cutoff))));
-    for (const r of runs) {
-      try {
-        await collectRun(db, apify, r.id);
-      } catch (err) {
-        console.error("[refresh] collect failed", r.id, err);
-      }
-    }
+    await Promise.all(
+      runs.map((r) =>
+        collectRun(db, apify, r.id).catch((err) => console.error("[refresh] collect failed", r.id, err)),
+      ),
+    );
   }
   const [fresh] = await db.select().from(refreshJobs).where(eq(refreshJobs.id, job.id));
   const counts = await db

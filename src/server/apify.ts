@@ -7,7 +7,7 @@ import type { Retailer } from "@/db/schema";
 export type RunInfo = { id: string; status: string; defaultDatasetId: string; usageTotalUsd?: number | null };
 
 export interface ApifyApi {
-  startRun(actor: string, input: unknown, opts: { webhookUrl?: string; maxTotalChargeUsd?: number }): Promise<RunInfo>;
+  startRun(actor: string, input: unknown, opts: { webhookUrl?: string; maxTotalChargeUsd?: number; memoryMbytes?: number }): Promise<RunInfo>;
   getRun(runId: string): Promise<RunInfo>;
   getItems(datasetId: string): Promise<Record<string, unknown>[]>;
 }
@@ -35,6 +35,7 @@ export function realApify(token = process.env.APIFY_TOKEN ?? ""): ApifyApi {
     async startRun(actor, input, opts) {
       const q = new URLSearchParams();
       if (opts.maxTotalChargeUsd) q.set("maxTotalChargeUsd", opts.maxTotalChargeUsd.toFixed(2));
+      if (opts.memoryMbytes) q.set("memory", String(opts.memoryMbytes));
       if (opts.webhookUrl) {
         const hooks = [{ eventTypes: ["ACTOR.RUN.SUCCEEDED", "ACTOR.RUN.FAILED", "ACTOR.RUN.ABORTED", "ACTOR.RUN.TIMED_OUT"], requestUrl: opts.webhookUrl }];
         q.set("webhooks", Buffer.from(JSON.stringify(hooks)).toString("base64"));
@@ -72,7 +73,30 @@ type ActorSpec = {
   read(row: Record<string, unknown>, wanted: Set<string>): PriceRow | null;
   // Our cost estimate in micro-dollars (1,000,000 = $1).
   estimateMicros(count: number): number;
+  // Products per run. Each actor reads its products one after another, so a refresh
+  // is split into several runs that read at the same time. Only worth it where
+  // starting a run is nearly free (Lowe's charges $0.20 per run, so it stays as one).
+  batchSize: number;
 };
+
+// Apify limits the memory of all runs going at once (8 GB on the free plan), so
+// split runs ask for 1 GB each and a store gets at most 3 at a time.
+const MAX_PARALLEL_RUNS = 3;
+export const SPLIT_RUN_MEMORY_MB = 1024;
+
+// Apify refused to start a run because too many are already going.
+export function isMemoryLimitError(err: unknown) {
+  return /memory limit|exceed the memory|concurrent/i.test(err instanceof Error ? err.message : String(err));
+}
+
+// Splits product numbers into the runs for one store.
+export function splitIntoRuns(ids: string[], spec: Pick<ActorSpec, "batchSize">): string[][] {
+  if (!ids.length) return [];
+  const size = Math.max(spec.batchSize, Math.ceil(ids.length / MAX_PARALLEL_RUNS));
+  const out: string[][] = [];
+  for (let i = 0; i < ids.length; i += size) out.push(ids.slice(i, i + size));
+  return out;
+}
 
 function cents(v: unknown): number | null {
   if (v === null || v === undefined || v === "") return null;
@@ -114,10 +138,11 @@ export const ACTORS: Record<Retailer, ActorSpec> = {
       if (!id) return null;
       return {
         productId: id, priceCents: cents(r.price), regularPriceCents: cents(r.was_price), inStock: bool(r.in_stock), storeNumber: str(r.store_number),
-        sku: sku(r, "store_sku", "store_sku_number", "storeSku", "storeSkuNumber", "sku"),
+        sku: sku(r, "store_sku", "store_sku_number", "storeSku", "storeSkuNumber", "sku", "item_number"),
       };
     },
     estimateMicros: (n) => 10_000 + 3_000 * n,
+    batchSize: 6,
   },
   lowes: {
     actor: process.env.APIFY_LOWES_ACTOR || "vant47~lowes-scraper",
@@ -137,6 +162,7 @@ export const ACTORS: Record<Retailer, ActorSpec> = {
       };
     },
     estimateMicros: (n) => 200_000 + 4_500 * n,
+    batchSize: 10_000,
   },
   menards: {
     actor: process.env.APIFY_MENARDS_ACTOR || "vant47~menards-scraper",
@@ -156,5 +182,6 @@ export const ACTORS: Record<Retailer, ActorSpec> = {
       };
     },
     estimateMicros: (n) => 50 + 4_000 * n,
+    batchSize: 6,
   },
 };

@@ -22,8 +22,14 @@ class FakeApify implements ApifyApi {
   runs = new Map<string, { actor: string; input: Record<string, unknown>; status: string; rows: Record<string, unknown>[] }>();
   n = 0;
   failStart = new Set<string>();
+  // Refuse this many starts as if Apify's memory were full.
+  memoryFull = 0;
   async startRun(actor: string, input: unknown): Promise<RunInfo> {
     if ([...this.failStart].some((a) => actor.includes(a))) throw new Error("boom");
+    if (this.memoryFull > 0) {
+      this.memoryFull--;
+      throw new Error("Apify 402: By launching this job you will exceed the memory limit of 8192MB");
+    }
     const id = `run${++this.n}x${Math.random().toString(36).slice(2, 10)}`;
     this.runs.set(id, { actor, input: input as Record<string, unknown>, status: "RUNNING", rows: [] });
     return { id, status: "READY", defaultDatasetId: `ds-${id}` };
@@ -135,6 +141,49 @@ describe("price refresh", () => {
     // Store item numbers come in with the prices when the service sends them.
     expect(Object.fromEntries(stud.links.map((l) => [l.retailer, l.sku]))).toEqual({ homedepot: "161640", lowes: "6005", menards: null });
     expect((await getItem(d, owner, b)).links[0].sku).toBeNull();
+  });
+
+  it("splits a big store refresh into runs that read at the same time", async () => {
+    const d = await db();
+    const owner = await newCompany();
+    await setupStores(owner);
+    const ids: number[] = [];
+    for (let i = 0; i < 20; i++) {
+      const pid = String(300000000 + i);
+      ids.push(await createItem(d, owner, item({ name: `Item ${i}`, links: { homedepot: `https://www.homedepot.com/p/${pid}`, lowes: `https://www.lowes.com/pd/x/${1000000 + i}` } })));
+    }
+    const plan = await planRefresh(d, owner, "all");
+    // Home Depot: 3 runs at once ($0.01 each to start); Lowe's: one run.
+    expect(plan.byRetailer.find((r) => r.retailer === "homedepot")?.estimateMicros).toBe(3 * 10_000 + 20 * 3_000);
+    const jobId = await startRefresh(d, owner, apify, "all");
+    const hdRuns = [...apify.runs.values()].filter((r) => r.actor.includes("home-depot"));
+    const lowesRuns = [...apify.runs.values()].filter((r) => r.actor.includes("lowes"));
+    expect(hdRuns.map((r) => (r.input.itemIds as string[]).length)).toEqual([7, 7, 6]);
+    expect(hdRuns.flatMap((r) => r.input.itemIds as string[]).sort()).toEqual(Array.from({ length: 20 }, (_, i) => String(300000000 + i)));
+    expect(lowesRuns).toHaveLength(1);
+    apify.finish("home-depot", Array.from({ length: 20 }, (_, i) => ({ item_id: String(300000000 + i), price: 1 + i })));
+    apify.finish("lowes", []);
+    const job = await getJob(d, owner, jobId, apify);
+    expect(job).toMatchObject({ status: "done", ok: 20, failed: 20, queued: 0 });
+    expect((await getItem(d, owner, ids[19])).links.find((l) => l.retailer === "homedepot")?.priceCents).toBe(2000);
+  });
+
+  it("waits and starts a run again when Apify is busy", async () => {
+    const d = await db();
+    const owner = await newCompany();
+    await setupStores(owner);
+    await createItem(d, owner, item({ links: { homedepot: HD } }));
+    apify.memoryFull = 1;
+    const jobId = await startRefresh(d, owner, apify, "all");
+    expect(apify.runs.size).toBe(0);
+    expect((await getJob(d, owner, jobId, apify)).runs[0].status).toBe("starting");
+    // A few seconds later the next check starts it.
+    await d.update(refreshRuns).set({ lastCheckedAt: new Date(Date.now() - 10_000) }).where(eq(refreshRuns.jobId, jobId));
+    await getJob(d, owner, jobId, apify);
+    expect(apify.runs.size).toBe(1);
+    apify.finish("home-depot", [{ item_id: "312528776", price: 4 }]);
+    await d.update(refreshRuns).set({ lastCheckedAt: null }).where(eq(refreshRuns.jobId, jobId));
+    expect(await getJob(d, owner, jobId, apify)).toMatchObject({ status: "done", ok: 1 });
   });
 
   it("collects each run only once even when checked from several places", async () => {

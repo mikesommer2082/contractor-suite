@@ -28,7 +28,7 @@ export function RefreshProgress({ initial }: { initial: Job }) {
       } catch {
         // try again on the next tick
       }
-    }, 5000);
+    }, 3000);
     return () => clearTimeout(t);
   }, [job]);
 
@@ -45,12 +45,23 @@ export function RefreshProgress({ initial }: { initial: Job }) {
       <p className="note">{job.ok} prices updated · {job.failed} not found or failed (not billed) · {job.queued} waiting</p>
       <table>
         <tbody>
-          {job.runs.map((r) => (
-            <tr key={r.retailer}>
-              <td>{RETAILER_LABEL[r.retailer]}</td>
-              <td>{RUN_LABEL[r.status] ?? r.status}{r.error && r.status === "failed" ? <span className="note"> · {r.error}</span> : null}</td>
-            </tr>
-          ))}
+          {/* A store's refresh can be split into several runs; show one row per store. */}
+          {[...new Set(job.runs.map((r) => r.retailer))].map((retailer) => {
+            const runs = job.runs.filter((r) => r.retailer === retailer);
+            const finished = runs.filter((r) => r.status === "collected" || r.status === "failed").length;
+            const failed = runs.filter((r) => r.status === "failed");
+            const status = finished < runs.length ? "running" : failed.length === runs.length ? "failed" : "collected";
+            return (
+              <tr key={retailer}>
+                <td>{RETAILER_LABEL[retailer]}</td>
+                <td>
+                  {RUN_LABEL[status] ?? status}
+                  {runs.length > 1 && status === "running" ? <span className="note"> · {finished} of {runs.length} parts done</span> : null}
+                  {failed[0]?.error ? <span className="note"> · {failed[0].error}</span> : null}
+                </td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
       <Link className="btn" href="/app/items">Back to pricing database</Link>
