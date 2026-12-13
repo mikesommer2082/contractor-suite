@@ -139,14 +139,21 @@ export function ItemsTable({ items, categories, canEdit, filtered }: { items: Ro
             </tr>
           </thead>
           <tbody>
-            {items.map((i) => (
+            {items.map((i, idx) => {
+              // A heading row each time the category changes (items arrive in category order).
+              const heading = idx === 0 || items[idx - 1].categoryName !== i.categoryName ? (
+                <tr key={`h-${i.id}`} style={{ background: "#f3f5f9" }}>
+                  <td colSpan={canEdit ? 10 : 9} style={{ fontWeight: 700, padding: "6px 8px" }}>{i.categoryName ?? "No category"}</td>
+                </tr>
+              ) : null;
+              return [heading, (
               <tr key={i.id}>
                 {canEdit ? (
                   <td><input type="checkbox" aria-label={`Select ${i.name}`} style={{ width: "auto" }} checked={selected.has(i.id)} onChange={() => toggle(i.id)} /></td>
                 ) : null}
                 <td>
                   <Link href={`/app/items/${i.id}`}>{i.name}</Link>
-                  <div className="note">{i.unit}{i.categoryName ? ` · ${i.categoryName}` : ""}</div>
+                  <div className="note">{i.unit}</div>
                 </td>
                 {STORES.map((s) => {
                   const l = i.links.find((x) => x.retailer === s);
@@ -173,7 +180,8 @@ export function ItemsTable({ items, categories, canEdit, filtered }: { items: Ro
                   {i.laborHoursX100 ? <div className="note" style={{ fontSize: ".75rem", fontWeight: 400 }}>+ {formatHours(i.laborHoursX100)}</div> : null}
                 </td>
               </tr>
-            ))}
+              )];
+            })}
           </tbody>
         </table>
       </div>

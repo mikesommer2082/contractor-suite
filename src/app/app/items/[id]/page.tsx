@@ -27,7 +27,7 @@ export default async function ItemPage({ params, searchParams }: { params: Promi
       {saved ? <p className="ok">Item added.</p> : null}
       <ItemForm
         canEdit={can(ctx.role, "data.edit")}
-        categories={cats}
+        categories={cats.map((c) => ({ id: c.id, name: c.label, markupBp: c.markupBp }))}
         item={{
           id: item.id,
           name: item.name,

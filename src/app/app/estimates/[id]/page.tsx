@@ -42,7 +42,7 @@ export default async function EstimatePage({ params }: { params: Promise<{ id: s
           materialCents: l.materialCents, costCents: l.costCents, laborCents: l.laborCents, laborHoursX100: l.laborHoursX100,
         })),
       }}
-      categories={cats.map((c) => ({ id: c.id, name: c.name, markupBp: c.markupBp }))}
+      categories={cats.map((c) => ({ id: c.id, name: c.label, markupBp: c.markupBp }))}
       customers={custs.map((c) => ({ id: c.id, name: c.name, phone: c.cellPhone || c.phone || "", address: c.address ?? "" }))}
       items={items.map((i) => ({
         id: i.id, name: i.name, unit: i.unit, categoryName: i.categoryName,

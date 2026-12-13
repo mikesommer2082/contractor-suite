@@ -31,7 +31,7 @@ export default async function NewItemPage({ searchParams }: { searchParams: Prom
       <ItemForm
         key={sp.added ?? "first"}
         canEdit
-        categories={cats}
+        categories={cats.map((c) => ({ id: c.id, name: c.label, markupBp: c.markupBp }))}
         item={{ id: null, name: "", unit: (sp.unit ?? "ea").slice(0, 30), categoryId: catId, markupOverride: "", labor: "", laborType: "dollars", costSource: "lowest", manualCost: "", notes: "", links: { homedepot: "", lowes: "", menards: "" } }}
       />
     </>

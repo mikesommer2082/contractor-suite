@@ -5,13 +5,14 @@ import type { TenantContext } from "./context";
 import { assertCan } from "./permissions";
 import { UserError } from "./errors";
 import { listItems, createItem, updateItem, type ItemInput } from "./items";
+import { listCategories } from "./categories";
 import { parseCsv, toCsv } from "@/lib/csv";
 import { parseDollars, parseHours, parsePercent } from "@/lib/money";
 
 // Spreadsheet import and export of the pricing database.
 
 export const EXPORT_HEADERS = [
-  "name", "unit", "category", "category_markup_pct", "markup_override_pct", "labor", "labor_hours", "cost_source", "manual_cost",
+  "name", "unit", "category", "subcategory", "category_markup_pct", "markup_override_pct", "labor", "labor_hours", "cost_source", "manual_cost",
   "homedepot_url", "lowes_url", "menards_url", "homedepot_price", "lowes_price", "menards_price", "cost", "sell", "total", "notes",
 ];
 
@@ -20,11 +21,17 @@ const pct = (bp: number | null) => (bp === null ? "" : String(bp / 100));
 
 export async function exportCsv(db: Db, ctx: TenantContext): Promise<string> {
   const list = await listItems(db, ctx);
+  const cats = new Map((await listCategories(db, ctx)).map((c) => [c.id, c]));
+  const catCols = (id: number | null) => {
+    const c = id === null ? undefined : cats.get(id);
+    if (!c) return ["", ""];
+    return c.parentId === null ? [c.name, ""] : [cats.get(c.parentId)?.name ?? "", c.name];
+  };
   const rows: unknown[][] = [EXPORT_HEADERS];
   for (const i of list) {
     const link = (r: Retailer) => i.links.find((l) => l.retailer === r);
     rows.push([
-      i.name, i.unit, i.categoryName ?? "", pct(i.categoryMarkupBp), pct(i.markupBpOverride), i.laborHoursX100 === null ? dollars(i.laborCents) : "", i.laborHoursX100 === null ? "" : String(i.laborHoursX100 / 100), i.costSource, dollars(i.manualCostCents),
+      i.name, i.unit, ...catCols(i.categoryId), pct(i.categoryMarkupBp), pct(i.markupBpOverride), i.laborHoursX100 === null ? dollars(i.laborCents) : "", i.laborHoursX100 === null ? "" : String(i.laborHoursX100 / 100), i.costSource, dollars(i.manualCostCents),
       link("homedepot")?.url ?? "", link("lowes")?.url ?? "", link("menards")?.url ?? "",
       dollars(link("homedepot")?.priceCents ?? null), dollars(link("lowes")?.priceCents ?? null), dollars(link("menards")?.priceCents ?? null),
       dollars(i.priced.costCents), dollars(i.priced.sellCents), dollars(i.priced.totalCents), i.notes ?? "",
@@ -37,7 +44,8 @@ export async function exportCsv(db: Db, ctx: TenantContext): Promise<string> {
 const ALIASES: Record<string, string[]> = {
   name: ["name", "item", "itemname", "description"],
   unit: ["unit", "uom", "units"],
-  category: ["category", "categoryname"],
+  category: ["category", "categoryname", "maincategory"],
+  subcategory: ["subcategory", "subcat", "subcategoryname"],
   categoryMarkup: ["categorymarkuppct", "categorymarkup"],
   markupOverride: ["markupoverridepct", "markupoverride", "markuppct", "markup", "itemmarkup"],
   labor: ["labor", "laborperunit", "laborcost", "labordollars"],
@@ -70,7 +78,9 @@ export async function importCsv(db: Db, ctx: TenantContext, text: string): Promi
   const get = (r: string[], key: string) => (col[key] === undefined ? "" : (r[col[key]] ?? "").trim());
 
   const existingCats = await db.select().from(categories).where(eq(categories.companyId, ctx.companyId));
-  const catByName = new Map(existingCats.map((c) => [c.name.toLowerCase(), c]));
+  // Keyed by "parentId|name" (parentId empty for main categories).
+  const catKey = (parentId: number | null, name: string) => `${parentId ?? ""}|${name.toLowerCase()}`;
+  const catByKey = new Map(existingCats.map((c) => [catKey(c.parentId, c.name), c]));
   const existingItems = await db.select({ id: items.id, name: items.name }).from(items).where(eq(items.companyId, ctx.companyId));
   const itemByName = new Map(existingItems.map((i) => [i.name.toLowerCase(), i.id]));
   const current = new Map((await listItems(db, ctx)).map((i) => [i.id, i]));
@@ -85,19 +95,27 @@ export async function importCsv(db: Db, ctx: TenantContext, text: string): Promi
       if (!name) continue;
       let categoryId: number | null = null;
       const catName = get(r, "category");
+      const subName = get(r, "subcategory");
       if (catName) {
-        let cat = catByName.get(catName.toLowerCase());
         const markup = parsePercent(get(r, "categoryMarkup"));
-        if (!cat) {
-          const [c] = await db.insert(categories).values({ companyId: ctx.companyId, name: catName.slice(0, 120), markupBp: markup ?? 0 }).$returningId();
-          cat = { id: c.id, companyId: ctx.companyId, name: catName, markupBp: markup ?? 0, createdAt: new Date() };
-          catByName.set(catName.toLowerCase(), cat);
-          result.categoriesCreated++;
-        } else if (markup !== null && markup !== cat.markupBp) {
-          await db.update(categories).set({ markupBp: markup }).where(and(eq(categories.id, cat.id), eq(categories.companyId, ctx.companyId)));
-          cat.markupBp = markup;
-        }
-        categoryId = cat.id;
+        // The markup column belongs to the sub-category when there is one.
+        const findOrCreate = async (parentId: number | null, nm: string, mk: number | null) => {
+          let cat = catByKey.get(catKey(parentId, nm));
+          if (!cat) {
+            const inherit = parentId !== null && mk === null;
+            const [c] = await db.insert(categories).values({ companyId: ctx.companyId, name: nm.slice(0, 120), markupBp: mk ?? 0, parentId, inheritMarkup: inherit }).$returningId();
+            cat = { id: c.id, companyId: ctx.companyId, name: nm, markupBp: mk ?? 0, parentId, inheritMarkup: inherit, position: 0, createdAt: new Date() };
+            catByKey.set(catKey(parentId, nm), cat);
+            result.categoriesCreated++;
+          } else if (mk !== null && (mk !== cat.markupBp || cat.inheritMarkup)) {
+            await db.update(categories).set({ markupBp: mk, inheritMarkup: false }).where(and(eq(categories.id, cat.id), eq(categories.companyId, ctx.companyId)));
+            cat.markupBp = mk;
+            cat.inheritMarkup = false;
+          }
+          return cat;
+        };
+        const main = await findOrCreate(null, catName, subName ? null : markup);
+        categoryId = subName ? (await findOrCreate(main.id, subName, markup)).id : main.id;
       }
       const sourceRaw = get(r, "costSource").toLowerCase().replace(/[^a-z]/g, "");
       const costSource = sourceRaw === "" ? "lowest" : sourceRaw === "hd" ? "homedepot" : sourceRaw;

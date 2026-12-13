@@ -79,9 +79,15 @@ export const categories = mysqlTable(
     companyId: int("company_id").notNull().references(() => companies.id, { onDelete: "cascade" }),
     name: varchar("name", { length: 120 }).notNull(),
     markupBp: int("markup_bp").notNull().default(0),
+    // Sub-categories sit one level under a top-level category.
+    parentId: int("parent_id"),
+    // A sub-category can use its parent's markup instead of its own.
+    inheritMarkup: boolean("inherit_markup").notNull().default(false),
+    // Display order among siblings (lower first), then by name.
+    position: int("position").notNull().default(0),
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
-  (t) => [uniqueIndex("categories_company_name_uq").on(t.companyId, t.name)],
+  (t) => [uniqueIndex("categories_company_parent_name_uq").on(t.companyId, t.parentId, t.name)],
 );
 
 // ---------------- Phase 2: pricing database ----------------

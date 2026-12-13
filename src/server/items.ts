@@ -3,6 +3,7 @@ import type { Db } from "@/db";
 import { categories, itemStoreLinks, items, COST_SOURCES, RETAILERS, type CostSource, type Retailer } from "@/db/schema";
 import type { TenantContext } from "./context";
 import { assertCan } from "./permissions";
+import { listCategories } from "./categories";
 import { NotFoundError, UserError } from "./errors";
 import { productIdFromUrl, retailerFromUrl, RETAILER_LABEL } from "@/lib/retailers";
 import { priceItem, type StorePrices } from "@/lib/pricing";
@@ -147,16 +148,20 @@ export async function listItems(db: Db, ctx: TenantContext, filter: ItemFilter =
   assertCan(ctx.role, "data.view");
   const where: SQL[] = [eq(items.companyId, ctx.companyId)];
   if (filter.search?.trim()) where.push(like(items.name, `%${filter.search.trim().replace(/[%_\\]/g, "\\$&")}%`));
+  const cats = await listCategories(db, ctx);
   if (filter.categoryId === "none") where.push(isNull(items.categoryId));
-  else if (typeof filter.categoryId === "number") where.push(eq(items.categoryId, filter.categoryId));
+  else if (typeof filter.categoryId === "number") {
+    // A main category includes its sub-categories.
+    const ids = cats.filter((c) => c.id === filter.categoryId || c.parentId === filter.categoryId).map((c) => c.id);
+    where.push(inArray(items.categoryId, ids.length ? ids : [-1]));
+  }
   if (filter.ids) {
     if (!filter.ids.length) return [];
     where.push(inArray(items.id, filter.ids));
   }
   const rows = await db
-    .select({ item: items, categoryName: categories.name, categoryMarkupBp: categories.markupBp })
+    .select({ item: items })
     .from(items)
-    .leftJoin(categories, and(eq(categories.id, items.categoryId), eq(categories.companyId, ctx.companyId)))
     .where(and(...where))
     .orderBy(asc(items.name));
   if (!rows.length) return [];
@@ -164,7 +169,17 @@ export async function listItems(db: Db, ctx: TenantContext, filter: ItemFilter =
     .select()
     .from(itemStoreLinks)
     .where(and(eq(itemStoreLinks.companyId, ctx.companyId), inArray(itemStoreLinks.itemId, rows.map((r) => r.item.id))));
-  return rows.map(({ item, categoryName, categoryMarkupBp }) => {
+  const catById = new Map(cats.map((c, i) => [c.id, { ...c, order: i }]));
+  // Display order: by category (main, then its sub-categories), then by name; no category last.
+  rows.sort((a, b) => {
+    const oa = a.item.categoryId !== null ? catById.get(a.item.categoryId)?.order ?? 1e9 : 1e9;
+    const ob = b.item.categoryId !== null ? catById.get(b.item.categoryId)?.order ?? 1e9 : 1e9;
+    return oa - ob || a.item.name.localeCompare(b.item.name);
+  });
+  return rows.map(({ item }) => {
+    const cat = item.categoryId !== null ? catById.get(item.categoryId) : undefined;
+    const categoryName = cat?.label;
+    const categoryMarkupBp = cat?.markupBp;
     const links = linkRows
       .filter((l) => l.itemId === item.id)
       .map((l) => ({ retailer: l.retailer, url: l.url, productId: l.productId, priceCents: l.priceCents, pricedAt: l.pricedAt, inStock: l.inStock, lastError: l.lastError }));

@@ -131,7 +131,14 @@ export async function saveCategoryAction(_: FormState, form: FormData): Promise<
   const { ctx } = await requireContext();
   const id = Number(field(form, "id")) || null;
   try {
-    const input = { name: field(form, "name"), markupBp: percent(form, "markup", "Markup") ?? 0 };
+    const order = field(form, "position").trim();
+    if (order && !/^-?\d+$/.test(order)) throw new UserError("Order must be a whole number like 1, 2, 3.");
+    const input = {
+      name: field(form, "name"),
+      markupBp: percent(form, "markup", "Markup"),
+      parentId: Number(field(form, "parentId")) || null,
+      position: order ? Number(order) : 0,
+    };
     if (id) await updateCategory(await getDb(), ctx, id, input);
     else await createCategory(await getDb(), ctx, input);
   } catch (err) {
@@ -153,7 +160,7 @@ export async function deleteCategoryAction(_: FormState, form: FormData): Promis
   }
   revalidatePath("/app/categories");
   revalidatePath("/app/items");
-  return { ok: "Deleted. Its items now have no category." };
+  return { ok: "Deleted." };
 }
 
 export async function saveStoresAction(_: FormState, form: FormData): Promise<FormState> {

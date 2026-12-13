@@ -31,7 +31,7 @@ export default async function ItemsPage({ searchParams }: { searchParams: Promis
         <input name="q" defaultValue={q} placeholder="Search items" style={{ flex: "2 1 200px", width: "auto" }} />
         <select name="cat" defaultValue={cat} style={{ flex: "1 1 160px", width: "auto" }} aria-label="Category">
           <option value="">All categories</option>
-          {cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          {cats.map((c) => <option key={c.id} value={c.id}>{c.depth ? "\u00a0\u00a0\u00a0" : ""}{c.depth ? c.name : c.label}</option>)}
           <option value="none">No category</option>
         </select>
         <button className="btn secondary" type="submit">Filter</button>
@@ -51,7 +51,7 @@ export default async function ItemsPage({ searchParams }: { searchParams: Promis
           totalCents: i.priced.totalCents,
           links: i.links.map((l) => ({ retailer: l.retailer, priceCents: l.priceCents, pricedAt: l.pricedAt ? l.pricedAt.toISOString() : null, lastError: l.lastError, url: l.url })),
         }))}
-        categories={cats.map((c) => ({ id: c.id, name: c.name }))}
+        categories={cats.map((c) => ({ id: c.id, name: c.label }))}
         canEdit={edit}
         filtered={Boolean(q || cat)}
       />
