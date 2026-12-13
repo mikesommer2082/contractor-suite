@@ -79,8 +79,15 @@ const CUSTOMER_ALIASES: Record<string, string[]> = {
   email: ["email", "emailaddress", "contactemail", "primaryemail"],
   phone: ["phone", "phonenumber", "telephone", "workphone", "homephone", "businessphone", "primaryphone"],
   cell: ["mobile", "mobilephone", "mobilenumber", "cell", "cellphone", "cellnumber"],
-  address1: ["addressline1", "address1", "address", "street", "streetaddress", "billingaddress", "billingaddressline1", "billingstreet"],
-  address2: ["addressline2", "address2", "billingaddressline2", "suite", "unit"],
+  address1: ["addressline1", "address1", "address", "street", "streetaddress", "billingaddress1", "billingaddress", "billingaddressline1", "billingstreet"],
+  address2: ["addressline2", "address2", "billingaddress2", "billingaddressline2", "suite", "unit"],
+  ship1: ["shippingaddress1", "shippingaddressline1", "shippingstreet"],
+  ship2: ["shippingaddress2", "shippingaddressline2"],
+  shipCity: ["shippingcity"],
+  shipState: ["shippingprovince", "shippingstate"],
+  shipZip: ["shippingpostalcode", "shippingzip"],
+  shipContact: ["shiptocontact"],
+  instructions: ["deliveryinstructions"],
   city: ["city", "town", "billingcity"],
   state: ["provincestate", "state", "province", "stateprovince", "region", "billingstate", "billingprovince"],
   zip: ["postalcodezip", "zip", "zipcode", "postalcode", "postcode", "zippostalcode", "billingzip", "billingpostalcode"],
@@ -118,10 +125,18 @@ export async function importCustomersCsv(db: Db, ctx: TenantContext, text: strin
       const person = [get(r, "first"), get(r, "last")].filter(Boolean).join(" ");
       const name = get(r, "name") || get(r, "company") || person;
       if (!name) { result.skipped++; continue; }
-      const cityLine = [get(r, "city"), [get(r, "state"), get(r, "zip")].filter(Boolean).join(" ")].filter(Boolean).join(", ");
-      const address = [get(r, "address1"), get(r, "address2"), cityLine].filter(Boolean).join(", ");
-      // Keep a contact person's name when the customer is listed under a company.
-      const noteParts = [get(r, "notes"), person && person !== name ? `Contact: ${person}` : ""].filter(Boolean);
+      const addr = (a1: string, a2: string, city: string, state: string, zip: string) =>
+        [get(r, a1), get(r, a2), [get(r, city), [get(r, state), get(r, zip)].filter(Boolean).join(" ")].filter(Boolean).join(", ")].filter(Boolean).join(", ");
+      const address = addr("address1", "address2", "city", "state", "zip");
+      const shipTo = addr("ship1", "ship2", "shipCity", "shipState", "shipZip");
+      const shipContact = get(r, "shipContact");
+      // Keep a contact person's name when the customer is listed under a company, plus any second address.
+      const noteParts = [
+        get(r, "notes"),
+        person && person.toLowerCase() !== name.toLowerCase() ? `Contact: ${person}` : "",
+        shipTo && shipTo !== address ? `Job/shipping address: ${shipTo}${shipContact ? ` (${shipContact})` : ""}` : "",
+        get(r, "instructions"),
+      ].filter(Boolean);
       const input: CustomerInput = { name, phone: get(r, "phone"), cellPhone: get(r, "cell"), email: get(r, "email"), address, notes: noteParts.join(" · ") };
       const old = byName.get(name.toLowerCase());
       if (old) {
