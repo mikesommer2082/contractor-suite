@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, like, isNull, type SQL } from "drizzle-orm";
+import { and, asc, eq, inArray, like, isNull, or, type SQL } from "drizzle-orm";
 import type { Db } from "@/db";
 import { categories, itemStoreLinks, items, COST_SOURCES, RETAILERS, type CostSource, type Retailer } from "@/db/schema";
 import type { TenantContext } from "./context";
@@ -24,6 +24,8 @@ export type ItemInput = {
   links: Partial<Record<Retailer, string>>;
   // Units per store package, in thousandths; blank (null) means 1.
   packs?: Partial<Record<Retailer, number | null>>;
+  // Store item numbers; undefined = leave the stored SKUs alone.
+  skus?: Partial<Record<Retailer, string>>;
 };
 
 export type StoreLinkView = {
@@ -33,6 +35,7 @@ export type StoreLinkView = {
   // The store's price for its package, and that price per item unit.
   priceCents: number | null;
   packQtyX1000: number | null;
+  sku: string | null;
   unitPriceCents: number | null;
   pricedAt: Date | null;
   inStock: boolean | null;
@@ -82,7 +85,8 @@ function clean(input: ItemInput) {
     let packQtyX1000 = input.packs ? input.packs[retailer] ?? null : undefined;
     if (packQtyX1000 != null && (packQtyX1000 <= 0 || packQtyX1000 > 1_000_000_000)) throw new UserError("Units per package must be between 0.001 and 1,000,000.");
     if (packQtyX1000 === 1000) packQtyX1000 = null;
-    links.push({ retailer, url: url.slice(0, 1000), productId, packQtyX1000 });
+    const sku = input.skus ? (input.skus[retailer] ?? "").replace(/^\s*(sku|item)\s*#?\s*/i, "").trim().slice(0, 40) || null : undefined;
+    links.push({ retailer, url: url.slice(0, 1000), productId, packQtyX1000, sku });
   }
   return {
     values: {
@@ -100,7 +104,7 @@ function clean(input: ItemInput) {
   };
 }
 
-type LinkInput = { retailer: Retailer; url: string; productId: string; packQtyX1000: number | null | undefined };
+type LinkInput = { retailer: Retailer; url: string; productId: string; packQtyX1000: number | null | undefined; sku: string | null | undefined };
 
 async function writeLinks(db: Db, ctx: TenantContext, itemId: number, links: LinkInput[]) {
   const existing = await db.select().from(itemStoreLinks).where(and(eq(itemStoreLinks.itemId, itemId), eq(itemStoreLinks.companyId, ctx.companyId)));
@@ -108,16 +112,19 @@ async function writeLinks(db: Db, ctx: TenantContext, itemId: number, links: Lin
     const want = links.find((l) => l.retailer === retailer);
     const have = existing.find((l) => l.retailer === retailer);
     if (!want && have) await db.delete(itemStoreLinks).where(eq(itemStoreLinks.id, have.id));
-    else if (want && !have) await db.insert(itemStoreLinks).values({ companyId: ctx.companyId, itemId, ...want, packQtyX1000: want.packQtyX1000 ?? null });
+    else if (want && !have) await db.insert(itemStoreLinks).values({ companyId: ctx.companyId, itemId, ...want, packQtyX1000: want.packQtyX1000 ?? null, sku: want.sku ?? null });
     else if (want && have && (have.url !== want.url || have.productId !== want.productId)) {
       // A new product link means the old price no longer applies.
       await db
         .update(itemStoreLinks)
-        .set({ url: want.url, productId: want.productId, ...(want.packQtyX1000 !== undefined ? { packQtyX1000: want.packQtyX1000 } : {}), priceCents: null, regularPriceCents: null, inStock: null, pricedAt: null, lastError: null })
+        .set({ url: want.url, productId: want.productId, ...(want.packQtyX1000 !== undefined ? { packQtyX1000: want.packQtyX1000 } : {}), sku: want.sku ?? null, priceCents: null, regularPriceCents: null, inStock: null, pricedAt: null, lastError: null })
         .where(eq(itemStoreLinks.id, have.id));
-    } else if (want && have && want.packQtyX1000 !== undefined && have.packQtyX1000 !== want.packQtyX1000) {
-      // Same product, new package size: the store price still applies.
-      await db.update(itemStoreLinks).set({ packQtyX1000: want.packQtyX1000 }).where(eq(itemStoreLinks.id, have.id));
+    } else if (want && have) {
+      // Same product: a new package size or SKU keeps the store price.
+      const set: { packQtyX1000?: number | null; sku?: string | null } = {};
+      if (want.packQtyX1000 !== undefined && have.packQtyX1000 !== want.packQtyX1000) set.packQtyX1000 = want.packQtyX1000;
+      if (want.sku !== undefined && have.sku !== want.sku) set.sku = want.sku;
+      if (Object.keys(set).length) await db.update(itemStoreLinks).set(set).where(eq(itemStoreLinks.id, have.id));
     }
   }
 }
@@ -162,7 +169,15 @@ export type ItemFilter = { search?: string; categoryId?: number | "none"; ids?: 
 export async function listItems(db: Db, ctx: TenantContext, filter: ItemFilter = {}): Promise<ItemView[]> {
   assertCan(ctx.role, "data.view");
   const where: SQL[] = [eq(items.companyId, ctx.companyId)];
-  if (filter.search?.trim()) where.push(like(items.name, `%${filter.search.trim().replace(/[%_\\]/g, "\\$&")}%`));
+  if (filter.search?.trim()) {
+    const pat = `%${filter.search.trim().replace(/[%_\\]/g, "\\$&")}%`;
+    // Name, or a store SKU / product number.
+    const bySku = db
+      .select({ id: itemStoreLinks.itemId })
+      .from(itemStoreLinks)
+      .where(and(eq(itemStoreLinks.companyId, ctx.companyId), or(like(itemStoreLinks.sku, pat), like(itemStoreLinks.productId, pat))));
+    where.push(or(like(items.name, pat), inArray(items.id, bySku))!);
+  }
   const cats = await listCategories(db, ctx);
   if (filter.categoryId === "none") where.push(isNull(items.categoryId));
   else if (typeof filter.categoryId === "number") {
@@ -198,7 +213,7 @@ export async function listItems(db: Db, ctx: TenantContext, filter: ItemFilter =
     const links = linkRows
       .filter((l) => l.itemId === item.id)
       .map((l) => ({
-        retailer: l.retailer, url: l.url, productId: l.productId, priceCents: l.priceCents, packQtyX1000: l.packQtyX1000,
+        retailer: l.retailer, url: l.url, productId: l.productId, priceCents: l.priceCents, packQtyX1000: l.packQtyX1000, sku: l.sku,
         unitPriceCents: perUnitCents(l.priceCents, l.packQtyX1000), pricedAt: l.pricedAt, inStock: l.inStock, lastError: l.lastError,
       }));
     // Costs compare and use the price per unit, so a 100-pack and a 50-pack compare fairly.

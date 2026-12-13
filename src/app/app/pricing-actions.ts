@@ -63,6 +63,7 @@ function itemInput(form: FormData): ItemInput {
     notes: field(form, "notes"),
     links: Object.fromEntries(RETAILERS.map((r) => [r, field(form, `link_${r}`)])) as Record<Retailer, string>,
     packs: Object.fromEntries(RETAILERS.map((r) => [r, packQty(form, `pack_${r}`, RETAILER_LABEL[r])])),
+    skus: Object.fromEntries(RETAILERS.map((r) => [r, field(form, `sku_${r}`)])),
   };
 }
 
@@ -216,6 +217,7 @@ export type ManagerRow = {
   name: string; unit: string; categoryId: string; costSource: string; manualCost: string; markupOverride: string;
   labor: string; laborType: string; notes: string; homedepot: string; lowes: string; menards: string;
   pack_homedepot: string; pack_lowes: string; pack_menards: string;
+  sku_homedepot: string; sku_lowes: string; sku_menards: string;
 };
 
 export async function saveManagerRowsAction(rows: ManagerRow[]): Promise<{ key: string; id?: number; error?: string }[]> {

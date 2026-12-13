@@ -54,7 +54,17 @@ export function realApify(token = process.env.APIFY_TOKEN ?? ""): ApifyApi {
 
 // ---- Per-retailer actors: what to send and how to read the results ----
 
-export type PriceRow = { productId: string; priceCents: number | null; regularPriceCents: number | null; inStock: boolean | null; storeNumber: string | null };
+export type PriceRow = { productId: string; priceCents: number | null; regularPriceCents: number | null; inStock: boolean | null; storeNumber: string | null; sku?: string | null };
+
+// The store's own item number, from whichever field the actor uses for it.
+// (Field names vary by actor; unknown ones are simply left blank.)
+function sku(r: Record<string, unknown>, ...keys: string[]): string | null {
+  for (const k of keys) {
+    const v = str(r[k]);
+    if (v && /^[A-Za-z0-9-]{1,40}$/.test(v.trim())) return v.trim();
+  }
+  return null;
+}
 
 type ActorSpec = {
   actor: string;
@@ -102,7 +112,10 @@ export const ACTORS: Record<Retailer, ActorSpec> = {
     read: (r, wanted) => {
       const id = matchId(wanted, r.item_id, r.item_number, r.product_url);
       if (!id) return null;
-      return { productId: id, priceCents: cents(r.price), regularPriceCents: cents(r.was_price), inStock: bool(r.in_stock), storeNumber: str(r.store_number) };
+      return {
+        productId: id, priceCents: cents(r.price), regularPriceCents: cents(r.was_price), inStock: bool(r.in_stock), storeNumber: str(r.store_number),
+        sku: sku(r, "store_sku", "store_sku_number", "storeSku", "storeSkuNumber", "sku"),
+      };
     },
     estimateMicros: (n) => 10_000 + 3_000 * n,
   },
@@ -118,7 +131,10 @@ export const ACTORS: Record<Retailer, ActorSpec> = {
       if (r.recordType && r.recordType !== "PRODUCT") return null;
       const id = matchId(wanted, r.productId, r.url, r.sourceUrl);
       if (!id) return null;
-      return { productId: id, priceCents: cents(r.price), regularPriceCents: cents(r.regularPrice), inStock: bool(r.inStock), storeNumber: str(r.storeId) };
+      return {
+        productId: id, priceCents: cents(r.price), regularPriceCents: cents(r.regularPrice), inStock: bool(r.inStock), storeNumber: str(r.storeId),
+        sku: sku(r, "itemNumber", "item_number", "itemNo", "sku"),
+      };
     },
     estimateMicros: (n) => 200_000 + 4_500 * n,
   },
@@ -134,7 +150,10 @@ export const ACTORS: Record<Retailer, ActorSpec> = {
       if (r.recordType && r.recordType !== "PRODUCT") return null;
       const id = matchId(wanted, r.productId, r.url);
       if (!id) return null;
-      return { productId: id, priceCents: cents(r.price), regularPriceCents: cents(r.regularPrice), inStock: bool(r.inStock), storeNumber: str(r.storeId) };
+      return {
+        productId: id, priceCents: cents(r.price), regularPriceCents: cents(r.regularPrice), inStock: bool(r.inStock), storeNumber: str(r.storeId),
+        sku: sku(r, "sku", "skuNumber", "menardsSku", "itemNumber", "item_number"),
+      };
     },
     estimateMicros: (n) => 50 + 4_000 * n,
   },

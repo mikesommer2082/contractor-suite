@@ -20,7 +20,7 @@ type Row = {
   laborCents: number;
   laborHoursX100: number | null;
   totalCents: number | null;
-  links: { retailer: Retailer; priceCents: number | null; unitPriceCents: number | null; packQtyX1000: number | null; pricedAt: string | null; lastError: string | null; url: string }[];
+  links: { retailer: Retailer; priceCents: number | null; unitPriceCents: number | null; packQtyX1000: number | null; sku: string | null; pricedAt: string | null; lastError: string | null; url: string }[];
 };
 
 const STORES: Retailer[] = ["homedepot", "lowes", "menards"];
@@ -171,6 +171,7 @@ export function ItemsTable({ items, categories, canEdit, filtered }: { items: Ro
                           ) : null}
                           {l.lastError ? <span title={l.lastError} style={{ color: "var(--danger)" }}> !</span> : null}
                           <div className="note" style={{ fontSize: ".75rem" }}>{ago(l.pricedAt)}</div>
+                          {l.sku ? <div className="note" style={{ fontSize: ".75rem" }}>{s === "lowes" ? "Item" : "SKU"} {l.sku}</div> : null}
                         </>
                       )}
                     </td>

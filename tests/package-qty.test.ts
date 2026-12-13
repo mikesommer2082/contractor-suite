@@ -66,3 +66,31 @@ describe("units per package", () => {
     expect(w.links[0].packQtyX1000).toBe(250000);
   });
 });
+
+describe("store SKUs", () => {
+  it("saves, keeps, searches and exports SKUs", async () => {
+    const d = await db();
+    const ctx = await newCompany("Sku Co");
+    const base: ItemInput = {
+      name: "Joist hanger", unit: "ea", categoryId: null, markupBpOverride: null, laborCents: 0, costSource: "lowest", manualCostCents: null, notes: "",
+      links: { homedepot: HD, lowes: LOWES }, skus: { homedepot: "SKU # 1001234", lowes: "" },
+    };
+    const id = await createItem(d, ctx, base);
+    let [it1] = await listItems(d, ctx, { ids: [id] });
+    expect(Object.fromEntries(it1.links.map((l) => [l.retailer, l.sku]))).toEqual({ homedepot: "1001234", lowes: null });
+    // Saving without SKUs keeps them.
+    await updateItem(d, ctx, id, { ...base, skus: undefined, notes: "x" });
+    [it1] = await listItems(d, ctx, { ids: [id] });
+    expect(it1.links.find((l) => l.retailer === "homedepot")?.sku).toBe("1001234");
+    await createItem(d, ctx, { ...base, name: "Other", links: {}, skus: {} });
+    expect((await listItems(d, ctx, { search: "1001234" })).map((i) => i.name)).toEqual(["Joist hanger"]);
+    expect((await listItems(d, ctx, { search: "1000525943" })).map((i) => i.name)).toEqual(["Joist hanger"]);
+    expect((await listItems(d, ctx, { search: "hanger" })).map((i) => i.name)).toEqual(["Joist hanger"]);
+    const [head, ...rows] = (await exportCsv(d, ctx)).trim().split(/\r?\n/);
+    const cols = head.split(",");
+    expect(rows.find((r) => r.startsWith("Joist"))!.split(",")[cols.indexOf("homedepot_sku")]).toBe("1001234");
+    await importCsv(d, ctx, `name,lowes_sku\nJoist hanger,77881\n`);
+    [it1] = await listItems(d, ctx, { ids: [id] });
+    expect(Object.fromEntries(it1.links.map((l) => [l.retailer, l.sku]))).toEqual({ homedepot: "1001234", lowes: "77881" });
+  });
+});

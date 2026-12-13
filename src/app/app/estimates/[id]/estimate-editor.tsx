@@ -10,7 +10,7 @@ import type { EstimateInput, LineInput } from "@/server/estimates";
 import { ConfirmButton } from "@/components/confirm-button";
 
 type CustomerOpt = { id: number; name: string; phone: string; address: string };
-type ItemOpt = { id: number; name: string; unit: string; categoryName: string | null; sellCents: number | null; costCents: number | null; laborCents: number; laborHoursX100: number | null };
+type ItemOpt = { id: number; name: string; unit: string; categoryName: string | null; skus?: string; sellCents: number | null; costCents: number | null; laborCents: number; laborHoursX100: number | null };
 type SavedLine = Omit<LineInput, "unit"> & { unit: string };
 export type AssemblyOpt = {
   id: number; name: string; unit: string;
@@ -76,7 +76,7 @@ function toInput(l: EditLine, i: number): LineInput {
 function matches(items: ItemOpt[], text: string) {
   const words = text.toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length) return [];
-  return items.filter((it) => { const n = `${it.name} ${it.categoryName ?? ""}`.toLowerCase(); return words.every((w) => n.includes(w)); }).slice(0, 8);
+  return items.filter((it) => { const n = `${it.name} ${it.categoryName ?? ""} ${it.skus ?? ""}`.toLowerCase(); return words.every((w) => n.includes(w)); }).slice(0, 8);
 }
 
 function matchAssemblies(list: AssemblyOpt[], text: string) {

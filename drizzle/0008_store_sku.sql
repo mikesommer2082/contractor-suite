@@ -1,0 +1,1 @@
+ALTER TABLE `item_store_links` ADD `sku` varchar(40);

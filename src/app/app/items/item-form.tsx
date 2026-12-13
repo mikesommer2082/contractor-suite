@@ -23,6 +23,8 @@ export type ItemFormData = {
   links: Record<Retailer, string>;
   // Units per store package ("" = 1).
   packs: Record<Retailer, string>;
+  // Store item numbers.
+  skus: Record<Retailer, string>;
   prices?: { retailer: Retailer; priceCents: number | null; unitPriceCents: number | null; pricedAt: string | null; lastError: string | null }[];
   priced?: { costCents: number | null; costFrom: string | null; markupBp: number; sellCents: number | null; laborCents: number; laborHoursX100: number | null; totalCents: number | null };
 };
@@ -105,6 +107,10 @@ export function ItemForm({ item, categories, canEdit }: { item: ItemFormData; ca
               </label>
               <div className="row" style={{ flexWrap: "nowrap", alignItems: "flex-end" }}>
                 <input id={`link_${r}`} name={`link_${r}`} type="url" placeholder={`https://www.${r === "homedepot" ? "homedepot" : r}.com/…`} defaultValue={v(`link_${r}`, item.links[r])} disabled={!canEdit} style={{ flex: "1 1 auto" }} />
+                <div style={{ flex: "0 0 130px" }}>
+                  <label htmlFor={`sku_${r}`} className="note" style={{ margin: 0, fontSize: ".8rem" }}>{r === "lowes" ? "Item #" : "SKU"}</label>
+                  <input id={`sku_${r}`} name={`sku_${r}`} placeholder="Auto" defaultValue={v(`sku_${r}`, item.skus[r])} disabled={!canEdit} />
+                </div>
                 <div style={{ flex: "0 0 130px" }}>
                   <label htmlFor={`pack_${r}`} className="note" style={{ margin: 0, fontSize: ".8rem" }}>Units per package</label>
                   <input id={`pack_${r}`} name={`pack_${r}`} inputMode="decimal" placeholder="1" defaultValue={v(`pack_${r}`, item.packs[r])} disabled={!canEdit} />

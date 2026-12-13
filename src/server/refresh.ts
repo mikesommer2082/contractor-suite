@@ -167,7 +167,11 @@ export async function collectRun(db: Db, apify: ApifyApi, runRowId: number): Pro
         if (l.itemId) {
           await db
             .update(itemStoreLinks)
-            .set({ priceCents: r.priceCents, regularPriceCents: r.regularPriceCents, inStock: r.inStock, storeNumber: r.storeNumber ?? l.storeNumber, pricedAt: now, lastError: null })
+            .set({
+              priceCents: r.priceCents, regularPriceCents: r.regularPriceCents, inStock: r.inStock, storeNumber: r.storeNumber ?? l.storeNumber, pricedAt: now, lastError: null,
+              // The store's item number, when the price service sends one.
+              ...(r.sku ? { sku: r.sku } : {}),
+            })
             .where(and(eq(itemStoreLinks.itemId, l.itemId), eq(itemStoreLinks.retailer, run.retailer), eq(itemStoreLinks.companyId, run.companyId), eq(itemStoreLinks.productId, l.productId)));
         }
       } else {

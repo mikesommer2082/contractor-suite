@@ -57,6 +57,13 @@
       "when": 1797179549886,
       "tag": "0007_assemblies",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "5",
+      "when": 1797181024603,
+      "tag": "0008_store_sku",
+      "breakpoints": true
     }
   ]
 }

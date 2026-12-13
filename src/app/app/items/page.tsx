@@ -28,7 +28,7 @@ export default async function ItemsPage({ searchParams }: { searchParams: Promis
         </div>
       </div>
       <form className="card row" method="get" style={{ padding: 12 }}>
-        <input name="q" defaultValue={q} placeholder="Search items" style={{ flex: "2 1 200px", width: "auto" }} />
+        <input name="q" defaultValue={q} placeholder="Search by name or SKU" style={{ flex: "2 1 200px", width: "auto" }} />
         <select name="cat" defaultValue={cat} style={{ flex: "1 1 160px", width: "auto" }} aria-label="Category">
           <option value="">All categories</option>
           {cats.map((c) => <option key={c.id} value={c.id}>{c.depth ? "\u00a0\u00a0\u00a0" : ""}{c.depth ? c.name : c.label}</option>)}
@@ -49,7 +49,7 @@ export default async function ItemsPage({ searchParams }: { searchParams: Promis
           laborCents: i.priced.laborCents,
           laborHoursX100: i.priced.laborHoursX100,
           totalCents: i.priced.totalCents,
-          links: i.links.map((l) => ({ retailer: l.retailer, priceCents: l.priceCents, unitPriceCents: l.unitPriceCents, packQtyX1000: l.packQtyX1000, pricedAt: l.pricedAt ? l.pricedAt.toISOString() : null, lastError: l.lastError, url: l.url })),
+          links: i.links.map((l) => ({ retailer: l.retailer, priceCents: l.priceCents, unitPriceCents: l.unitPriceCents, packQtyX1000: l.packQtyX1000, sku: l.sku, pricedAt: l.pricedAt ? l.pricedAt.toISOString() : null, lastError: l.lastError, url: l.url })),
         }))}
         categories={cats.map((c) => ({ id: c.id, name: c.label }))}
         canEdit={edit}

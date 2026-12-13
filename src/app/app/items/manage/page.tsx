@@ -14,6 +14,7 @@ export default async function ItemManagerPage() {
   const [list, cats] = await Promise.all([listItems(db, ctx), listCategories(db, ctx)]);
   const items: ManagerItem[] = list.map((i) => {
     const link = (r: string) => i.links.find((l) => l.retailer === r)?.url ?? "";
+    const sku = (r: string) => i.links.find((l) => l.retailer === r)?.sku ?? "";
     const pack = (r: string) => formatQty(i.links.find((l) => l.retailer === r)?.packQtyX1000);
     return {
       id: i.id,
@@ -32,6 +33,9 @@ export default async function ItemManagerPage() {
       pack_homedepot: pack("homedepot"),
       pack_lowes: pack("lowes"),
       pack_menards: pack("menards"),
+      sku_homedepot: sku("homedepot"),
+      sku_lowes: sku("lowes"),
+      sku_menards: sku("menards"),
       costCents: i.priced.costCents,
       sellCents: i.priced.sellCents,
     };

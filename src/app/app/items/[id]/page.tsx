@@ -19,6 +19,7 @@ export default async function ItemPage({ params, searchParams }: { params: Promi
   if (!item) notFound();
   const cats = await listCategories(db, ctx);
   const link = (r: "homedepot" | "lowes" | "menards") => item.links.find((l) => l.retailer === r)?.url ?? "";
+  const sku = (r: "homedepot" | "lowes" | "menards") => item.links.find((l) => l.retailer === r)?.sku ?? "";
   const pack = (r: "homedepot" | "lowes" | "menards") => formatQty(item.links.find((l) => l.retailer === r)?.packQtyX1000);
   return (
     <>
@@ -43,6 +44,7 @@ export default async function ItemPage({ params, searchParams }: { params: Promi
           notes: item.notes ?? "",
           links: { homedepot: link("homedepot"), lowes: link("lowes"), menards: link("menards") },
           packs: { homedepot: pack("homedepot"), lowes: pack("lowes"), menards: pack("menards") },
+          skus: { homedepot: sku("homedepot"), lowes: sku("lowes"), menards: sku("menards") },
           prices: item.links.map((l) => ({ retailer: l.retailer, priceCents: l.priceCents, unitPriceCents: l.unitPriceCents, pricedAt: l.pricedAt ? l.pricedAt.toISOString() : null, lastError: l.lastError })),
           priced: item.priced,
         }}

@@ -13,7 +13,7 @@ import { formatQty, parseDollars, parseHours, parsePackQty, parsePercent } from 
 
 export const EXPORT_HEADERS = [
   "name", "unit", "category", "subcategory", "category_markup_pct", "markup_override_pct", "labor", "labor_hours", "cost_source", "manual_cost",
-  "homedepot_url", "lowes_url", "menards_url", "homedepot_per_package", "lowes_per_package", "menards_per_package", "homedepot_price", "lowes_price", "menards_price", "cost", "sell", "total", "notes",
+  "homedepot_url", "lowes_url", "menards_url", "homedepot_per_package", "lowes_per_package", "menards_per_package", "homedepot_sku", "lowes_sku", "menards_sku", "homedepot_price", "lowes_price", "menards_price", "cost", "sell", "total", "notes",
 ];
 
 const dollars = (c: number | null) => (c === null ? "" : (c / 100).toFixed(2));
@@ -34,6 +34,7 @@ export async function exportCsv(db: Db, ctx: TenantContext): Promise<string> {
       i.name, i.unit, ...catCols(i.categoryId), pct(i.categoryMarkupBp), pct(i.markupBpOverride), i.laborHoursX100 === null ? dollars(i.laborCents) : "", i.laborHoursX100 === null ? "" : String(i.laborHoursX100 / 100), i.costSource, dollars(i.manualCostCents),
       link("homedepot")?.url ?? "", link("lowes")?.url ?? "", link("menards")?.url ?? "",
       formatQty(link("homedepot")?.packQtyX1000), formatQty(link("lowes")?.packQtyX1000), formatQty(link("menards")?.packQtyX1000),
+      link("homedepot")?.sku ?? "", link("lowes")?.sku ?? "", link("menards")?.sku ?? "",
       dollars(link("homedepot")?.priceCents ?? null), dollars(link("lowes")?.priceCents ?? null), dollars(link("menards")?.priceCents ?? null),
       dollars(i.priced.costCents), dollars(i.priced.sellCents), dollars(i.priced.totalCents), i.notes ?? "",
     ]);
@@ -60,6 +61,9 @@ const ALIASES: Record<string, string[]> = {
   pack_homedepot: ["homedepotperpackage", "homedepotpack", "hdperpackage", "hdpack", "homedepotpackqty"],
   pack_lowes: ["lowesperpackage", "lowespack", "lowespackqty"],
   pack_menards: ["menardsperpackage", "menardspack", "menardspackqty"],
+  sku_homedepot: ["homedepotsku", "hdsku", "homedepotstoresku"],
+  sku_lowes: ["lowessku", "lowesitem", "lowesitemnumber", "lowesitemno"],
+  sku_menards: ["menardssku", "menardsskunumber"],
 };
 
 const norm = (h: string) => h.toLowerCase().replace(/[^a-z]/g, "");
@@ -142,6 +146,7 @@ export async function importCsv(db: Db, ctx: TenantContext, text: string): Promi
         notes: get(r, "notes"),
         links,
         packs,
+        skus: Object.fromEntries(RETAILERS.map((rt) => [rt, get(r, `sku_${rt}`)])),
       };
       const existing = itemByName.get(name.toLowerCase());
       const old = existing ? current.get(existing) : undefined;
@@ -159,6 +164,7 @@ export async function importCsv(db: Db, ctx: TenantContext, text: string): Promi
           notes: has("notes") ? input.notes : old.notes ?? "",
           links: Object.fromEntries(RETAILERS.map((rt) => [rt, has(rt) ? links[rt] : old.links.find((l) => l.retailer === rt)?.url ?? ""])),
           packs: Object.fromEntries(RETAILERS.map((rt) => [rt, has(`pack_${rt}`) ? packs[rt] ?? null : old.links.find((l) => l.retailer === rt)?.packQtyX1000 ?? null])),
+          skus: Object.fromEntries(RETAILERS.map((rt) => [rt, has(`sku_${rt}`) ? get(r, `sku_${rt}`) : old.links.find((l) => l.retailer === rt)?.sku ?? ""])),
         };
         await updateItem(db, ctx, existing, keep);
         result.updated++;

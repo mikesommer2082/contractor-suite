@@ -120,10 +120,10 @@ describe("price refresh", () => {
     expect((hdInput.itemIds as string[]).sort()).toEqual(["202106230", "312528776"]);
 
     apify.finish("home-depot", [
-      { item_id: "312528776", price: 3.89, in_stock: true, store_number: "3885" },
+      { item_id: "312528776", price: 3.89, in_stock: true, store_number: "3885", store_sku: "161640" },
       { item_id: "202106230", price: "12.48", store_number: "3885" },
     ]);
-    apify.finish("lowes", [{ recordType: "NOTE" }, { recordType: "PRODUCT", productId: "1000525943", price: 3.75, storeId: "0527" }]);
+    apify.finish("lowes", [{ recordType: "NOTE" }, { recordType: "PRODUCT", productId: "1000525943", price: 3.75, storeId: "0527", itemNumber: "6005" }]);
     apify.finish("menards", []); // not found at the store
 
     const job = await getJob(d, owner, jobId, apify);
@@ -132,6 +132,9 @@ describe("price refresh", () => {
     expect(stud.priced).toMatchObject({ costCents: 375, costFrom: "lowes" });
     expect(stud.links.find((l) => l.retailer === "menards")?.lastError).toMatch(/No price/);
     expect((await getItem(d, owner, b)).priced.costCents).toBe(1248);
+    // Store item numbers come in with the prices when the service sends them.
+    expect(Object.fromEntries(stud.links.map((l) => [l.retailer, l.sku]))).toEqual({ homedepot: "161640", lowes: "6005", menards: null });
+    expect((await getItem(d, owner, b)).links[0].sku).toBeNull();
   });
 
   it("collects each run only once even when checked from several places", async () => {
