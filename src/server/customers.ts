@@ -72,25 +72,32 @@ export async function customerEstimates(db: Db, ctx: TenantContext, customerId: 
 // ---------- Spreadsheet import (Wave, QuickBooks, Google Sheets, etc.) ----------
 
 const CUSTOMER_ALIASES: Record<string, string[]> = {
-  name: ["customername", "customer", "name", "displayname", "fullname", "contactname", "client", "clientname"],
+  // Wave: company. QuickBooks Online: Name / Customer / Display name. QuickBooks Desktop: Customer.
+  name: ["customername", "customer", "name", "displayname", "customerfullname", "contactname", "client", "clientname"],
   company: ["companyname", "company", "business", "businessname", "organization"],
   first: ["firstname", "first", "contactfirstname", "givenname"],
   last: ["lastname", "last", "contactlastname", "surname", "familyname"],
-  email: ["email", "emailaddress", "contactemail", "primaryemail"],
-  phone: ["phone", "phonenumber", "telephone", "workphone", "homephone", "businessphone", "primaryphone"],
-  cell: ["mobile", "mobilephone", "mobilenumber", "cell", "cellphone", "cellnumber"],
-  address1: ["addressline1", "address1", "address", "street", "streetaddress", "billingaddress1", "billingaddress", "billingaddressline1", "billingstreet"],
-  address2: ["addressline2", "address2", "billingaddress2", "billingaddressline2", "suite", "unit"],
-  ship1: ["shippingaddress1", "shippingaddressline1", "shippingstreet"],
-  ship2: ["shippingaddress2", "shippingaddressline2"],
+  contact: ["primarycontact", "contact", "maincontact", "fullname"],
+  email: ["email", "emailaddress", "mainemail", "contactemail", "primaryemail"],
+  phone: ["phone", "phonenumber", "phonenumbers", "mainphone", "telephone", "workphone", "businessphone", "primaryphone", "homephone"],
+  cell: ["mobile", "mobilephone", "mobilenumber", "cell", "cellphone", "cellnumber", "altphone", "alternatephone"],
+  address1: ["addressline1", "address1", "billingaddress1", "billto1", "street", "streetaddress", "billingstreet", "billingaddressline1", "address", "billingaddress", "billto"],
+  address2: ["addressline2", "address2", "billingaddress2", "billto2", "billingaddressline2", "suite", "unit"],
+  address3: ["billto3", "addressline3"],
+  address4: ["billto4", "addressline4"],
+  address5: ["billto5"],
+  city: ["city", "town", "billingcity", "billtocity"],
+  state: ["provincestate", "state", "province", "stateprovince", "region", "billingstate", "billingprovince", "billtostate"],
+  zip: ["postalcodezip", "zip", "zipcode", "postalcode", "postcode", "zippostalcode", "billingzip", "billingpostalcode", "billtozip"],
+  ship1: ["shippingaddress1", "shippingaddressline1", "shipto1", "shippingstreet", "shippingaddress", "shipto"],
+  ship2: ["shippingaddress2", "shippingaddressline2", "shipto2"],
+  ship3: ["shipto3"],
+  ship4: ["shipto4"],
   shipCity: ["shippingcity"],
   shipState: ["shippingprovince", "shippingstate"],
   shipZip: ["shippingpostalcode", "shippingzip"],
   shipContact: ["shiptocontact"],
   instructions: ["deliveryinstructions"],
-  city: ["city", "town", "billingcity"],
-  state: ["provincestate", "state", "province", "stateprovince", "region", "billingstate", "billingprovince"],
-  zip: ["postalcodezip", "zip", "zipcode", "postalcode", "postcode", "zippostalcode", "billingzip", "billingpostalcode"],
   notes: ["notes", "note", "comments", "description", "internalnotes", "accountnumber"],
 };
 
@@ -100,35 +107,48 @@ export async function importCustomersCsv(db: Db, ctx: TenantContext, text: strin
   assertCan(ctx.role, "data.edit");
   const { parseCsv } = await import("@/lib/csv");
   if (text.length > 2_000_000) throw new UserError("That file is too big. Split it into files under 2 MB.");
-  const rows = parseCsv(text);
+  return importCustomerRows(db, ctx, parseCsv(text));
+}
+
+// Rows from a CSV or Excel sheet. Report exports (QuickBooks) may have title lines above
+// the column names, so the header is the first row, within the first 15, that names a customer column.
+export async function importCustomerRows(db: Db, ctx: TenantContext, allRows: string[][]): Promise<CustomerImportResult> {
+  assertCan(ctx.role, "data.edit");
+  const norm = (h: string) => h.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const nameCols = [...CUSTOMER_ALIASES.name, ...CUSTOMER_ALIASES.company, ...CUSTOMER_ALIASES.first, ...CUSTOMER_ALIASES.last, ...CUSTOMER_ALIASES.contact];
+  const headerAt = allRows.slice(0, 15).findIndex((r) => r.some((c) => nameCols.includes(norm(c))));
+  if (headerAt < 0) {
+    throw new UserError("Couldn't find a customer name column near the top (looked for Customer, Name, Company, First name or Last name).");
+  }
+  const rows = allRows.slice(headerAt).filter((r) => r.some((c) => c.trim() !== ""));
   if (rows.length < 2) throw new UserError("The file needs a header row and at least one customer.");
   if (rows.length > 5001) throw new UserError("Import up to 5,000 customers at a time.");
-  const norm = (h: string) => h.toLowerCase().replace(/[^a-z0-9]/g, "");
   const header = rows[0].map(norm);
   const col: Record<string, number> = {};
   for (const [key, names] of Object.entries(CUSTOMER_ALIASES)) {
     const idx = names.map((n) => header.indexOf(n)).find((i) => i >= 0 && !Object.values(col).includes(i));
     if (idx !== undefined) col[key] = idx;
   }
-  if (col.name === undefined && col.company === undefined && col.first === undefined && col.last === undefined) {
-    throw new UserError("Couldn't find a customer name column in the first row (looked for Customer name, Name, Company name, First name or Last name).");
-  }
-  const get = (r: string[], k: string) => (col[k] === undefined ? "" : (r[col[k]] ?? "").trim());
+  // Multi-line cells (QuickBooks puts a whole address in one cell) become one line.
+  const get = (r: string[], k: string) => (col[k] === undefined ? "" : (r[col[k]] ?? "").replace(/\s*[\r\n]+\s*/g, ", ").trim());
 
   const existing = await db.select().from(customers).where(eq(customers.companyId, ctx.companyId));
   const byName = new Map(existing.map((c) => [c.name.toLowerCase(), c]));
   const result: CustomerImportResult = { created: 0, updated: 0, skipped: 0, errors: [] };
 
   for (let n = 1; n < rows.length; n++) {
-    const r = rows[n];
+    const r = rows[n].map((c) => String(c ?? ""));
     try {
-      const person = [get(r, "first"), get(r, "last")].filter(Boolean).join(" ");
+      const person = [get(r, "first"), get(r, "last")].filter(Boolean).join(" ") || get(r, "contact");
       const name = get(r, "name") || get(r, "company") || person;
-      if (!name) { result.skipped++; continue; }
-      const addr = (a1: string, a2: string, city: string, state: string, zip: string) =>
-        [get(r, a1), get(r, a2), [get(r, city), [get(r, state), get(r, zip)].filter(Boolean).join(" ")].filter(Boolean).join(", ")].filter(Boolean).join(", ");
-      const address = addr("address1", "address2", "city", "state", "zip");
-      const shipTo = addr("ship1", "ship2", "shipCity", "shipState", "shipZip");
+      // Skip blank rows and report footers ("TOTAL", the run date and time).
+      if (!name || /^total\b/i.test(name) || /\bGMT[+-]\d|\b(AM|PM)\b.*\d{4}|\d{4}.*\b(AM|PM)\b/.test(name)) { result.skipped++; continue; }
+      // QuickBooks Desktop "Bill to" lines often start with the customer's or contact's name; leave those out.
+      const notName = (v: string) => v && ![name, person, get(r, "company")].some((x) => x && x.toLowerCase() === v.toLowerCase());
+      const addr = (lines: string[], city: string, state: string, zip: string) =>
+        [...lines.map((k) => get(r, k)).filter(notName), [get(r, city), [get(r, state), get(r, zip)].filter(Boolean).join(" ")].filter(Boolean).join(", ")].filter(Boolean).join(", ");
+      const address = addr(["address1", "address2", "address3", "address4", "address5"], "city", "state", "zip");
+      const shipTo = addr(["ship1", "ship2", "ship3", "ship4"], "shipCity", "shipState", "shipZip");
       const shipContact = get(r, "shipContact");
       // Keep a contact person's name when the customer is listed under a company, plus any second address.
       const noteParts = [
@@ -153,7 +173,7 @@ export async function importCustomersCsv(db: Db, ctx: TenantContext, text: strin
         result.created++;
       }
     } catch (err) {
-      if (result.errors.length < 50) result.errors.push(`Row ${n + 1}: ${err instanceof UserError ? err.message : "couldn't be read"}`);
+      if (result.errors.length < 50) result.errors.push(`Row ${headerAt + n + 1}: ${err instanceof UserError ? err.message : "couldn't be read"}`);
     }
   }
   return result;

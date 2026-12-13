@@ -19,6 +19,7 @@
     "nodemailer": "^10.6.6",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "read-excel-file": "^9.3.26",
     "server-only": "^0.0.1"
   },
   "devDependencies": {

@@ -145,8 +145,19 @@ export async function importCustomersAction(_: unknown, form: FormData): Promise
   if (!(file instanceof File) || file.size === 0) return { error: "Choose a CSV file to import." };
   if (file.size > 2_000_000) return { error: "That file is too big. Split it into files under 2 MB." };
   try {
-    const { importCustomersCsv } = await import("@/server/customers");
-    const r = await importCustomersCsv(await getDb(), ctx, await file.text());
+    const { importCustomersCsv, importCustomerRows } = await import("@/server/customers");
+    const lower = file.name.toLowerCase();
+    if (lower.endsWith(".xls")) throw new UserError("That's an older Excel (.xls) file. Open it in Excel and use Save As → Excel Workbook (.xlsx) or CSV, then upload that.");
+    let r;
+    if (lower.endsWith(".xlsx")) {
+      const { readSheet } = await import("read-excel-file/node");
+      let data;
+      try { data = await readSheet(Buffer.from(await file.arrayBuffer())); } catch { throw new UserError("Couldn't read that Excel file. Try saving it as CSV and uploading that."); }
+      const rows = data.map((row) => row.map((c) => (c === null || c === undefined ? "" : c instanceof Date ? c.toISOString().slice(0, 10) : String(c))));
+      r = await importCustomerRows(await getDb(), ctx, rows);
+    } else {
+      r = await importCustomersCsv(await getDb(), ctx, await file.text());
+    }
     revalidatePath("/app/customers");
     return { ok: `Added ${r.created}, filled in details for ${r.updated}, skipped ${r.skipped} already up to date or blank.`, errors: r.errors };
   } catch (err) {

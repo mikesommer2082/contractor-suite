@@ -43,3 +43,30 @@ describe("Wave customer export format", () => {
     expect(list.find((c) => c.name === "Pat Lee")).toMatchObject({ address: "2 Oak Ave, Groveport, Ohio 43125", notes: null });
   });
 });
+
+describe("QuickBooks customer exports", () => {
+  it("reads a QuickBooks Online Excel export with title rows, multi-line addresses and a footer", async () => {
+    const { readSheet } = await import("read-excel-file/node");
+    const fs = await import("node:fs");
+    const { importCustomerRows } = await import("@/server/customers");
+    const data = await readSheet(fs.readFileSync("tests/fixtures/qbo-contact-list.xlsx"));
+    const rows = data.map((r) => r.map((c) => (c === null || c === undefined ? "" : String(c))));
+    const d = await db();
+    const ctx = await newCompany("QBO");
+    expect(await importCustomerRows(d, ctx, rows)).toMatchObject({ created: 2, errors: [] });
+    const list = await listCustomers(d, ctx);
+    expect(list.map((c) => c.name)).toEqual(["Acme Builders", "Jane Smith"]);
+    expect(list.find((c) => c.name === "Jane Smith")).toMatchObject({ phone: "Phone: 740-555-0100", email: "jane@example.com", address: "12 Elm St, Lancaster, OH  43130", notes: null });
+    expect(list.find((c) => c.name === "Acme Builders")).toMatchObject({ address: "9 Oak Ave, Columbus, OH 43215", notes: "Contact: Bob Jones · Job/shipping address: 4 Site Rd, Carroll, OH 43112" });
+  });
+
+  it("reads QuickBooks Online and Desktop CSV column names", async () => {
+    const d = await db();
+    const ctx = await newCompany("QB CSV");
+    await importCustomersCsv(d, ctx, "Name,Company name,Street Address,City,State,Country,Zip,Phone,Email,Customer type,Attachments,Currency,Open Balance,Notes\nPat Lee,,2 Oak Ave,Groveport,OH,USA,43125,614-555-0199,pat@example.com,,,USD,0.00,Gate code 1234\n");
+    await importCustomersCsv(d, ctx, "Active Status,Customer,Balance,Company,First Name,Last Name,Main Phone,Main Email,Mobile,Bill to 1,Bill to 2,Bill to 3,Primary Contact\nActive,Lake Homes LLC,0.00,Lake Homes LLC,Sam,Ray,740-555-0111,sam@lake.test,740-555-0112,Lake Homes LLC,5 Shore Dr,\"Lancaster, OH 43130\",Sam Ray\n");
+    const list = await listCustomers(d, ctx);
+    expect(list.find((c) => c.name === "Pat Lee")).toMatchObject({ address: "2 Oak Ave, Groveport, OH 43125", email: "pat@example.com", notes: "Gate code 1234" });
+    expect(list.find((c) => c.name === "Lake Homes LLC")).toMatchObject({ phone: "740-555-0111", cellPhone: "740-555-0112", address: "5 Shore Dr, Lancaster, OH 43130", notes: "Contact: Sam Ray" });
+  });
+});
