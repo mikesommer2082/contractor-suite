@@ -1,5 +1,5 @@
 import {
-  mysqlTable, int, varchar, timestamp, datetime, boolean, mysqlEnum, uniqueIndex, index, char, date,
+  mysqlTable, int, varchar, timestamp, datetime, boolean, mysqlEnum, uniqueIndex, index, char, date, mediumtext,
 } from "drizzle-orm/mysql-core";
 
 export const ROLES = ["owner", "estimator", "viewer"] as const;
@@ -110,6 +110,9 @@ export const companySettings = mysqlTable("company_settings", {
   defaultTaxBp: int("default_tax_bp").notNull().default(0),
   defaultLaborRateCents: int("default_labor_rate_cents"),
   estimateTerms: varchar("estimate_terms", { length: 2000 }),
+  // Look and feel: a theme id from src/lib/themes.ts and an optional logo image (data URL, under 300 KB).
+  theme: varchar("theme", { length: 20 }),
+  logoDataUrl: mediumtext("logo_data_url"),
 });
 
 // Which store of each retailer a company prices from.

@@ -1,6 +1,9 @@
 import { eq } from "drizzle-orm";
 import type { Db } from "@/db";
 import { companies, companySettings } from "@/db/schema";
+import { createHash } from "node:crypto";
+import { sql } from "drizzle-orm";
+import { THEMES } from "@/lib/themes";
 import type { TenantContext } from "./context";
 import { assertCan } from "./permissions";
 import { UserError } from "./errors";
@@ -30,7 +33,13 @@ export type CompanyProfile = {
 // Company details printed on estimates, and the defaults new estimates start with.
 export async function getCompanyProfile(db: Db, ctx: TenantContext): Promise<CompanyProfile> {
   assertCan(ctx.role, "data.view");
-  const [s] = await db.select().from(companySettings).where(eq(companySettings.companyId, ctx.companyId));
+  const [s] = await db
+    .select({
+      address: companySettings.address, phone: companySettings.phone, email: companySettings.email, defaultTaxBp: companySettings.defaultTaxBp,
+      defaultLaborRateCents: companySettings.defaultLaborRateCents, estimateTerms: companySettings.estimateTerms,
+    })
+    .from(companySettings)
+    .where(eq(companySettings.companyId, ctx.companyId));
   return {
     address: s?.address ?? null,
     phone: s?.phone ?? null,
@@ -54,4 +63,58 @@ export async function saveCompanyProfile(db: Db, ctx: TenantContext, p: CompanyP
     estimateTerms: p.estimateTerms?.trim().slice(0, 2000) || null,
   };
   await db.insert(companySettings).values({ companyId: ctx.companyId, ...values }).onDuplicateKeyUpdate({ set: values });
+}
+
+// ---------- Look and feel ----------
+
+export type Branding = { theme: string | null; logoVersion: string | null; address: string | null; phone: string | null; email: string | null };
+
+// What the page header needs. The logo itself is served by /api/logo; here we only
+// get a short fingerprint of it so browsers can cache it until it changes.
+export async function getBranding(db: Db, ctx: TenantContext): Promise<Branding> {
+  const [s] = await db
+    .select({
+      theme: companySettings.theme, address: companySettings.address, phone: companySettings.phone, email: companySettings.email,
+      logoHash: sql<string | null>`md5(${companySettings.logoDataUrl})`,
+    })
+    .from(companySettings)
+    .where(eq(companySettings.companyId, ctx.companyId));
+  return { theme: s?.theme ?? null, logoVersion: s?.logoHash ? s.logoHash.slice(0, 10) : null, address: s?.address ?? null, phone: s?.phone ?? null, email: s?.email ?? null };
+}
+
+export async function getLogo(db: Db, ctx: TenantContext): Promise<{ type: string; bytes: Buffer } | null> {
+  const [s] = await db.select({ logo: companySettings.logoDataUrl }).from(companySettings).where(eq(companySettings.companyId, ctx.companyId));
+  const m = s?.logo?.match(/^data:(image\/(?:png|jpeg|webp|gif));base64,([A-Za-z0-9+/=]+)$/);
+  return m ? { type: m[1], bytes: Buffer.from(m[2], "base64") } : null;
+}
+
+export async function saveTheme(db: Db, ctx: TenantContext, theme: string) {
+  assertCan(ctx.role, "company.edit");
+  if (!THEMES.some((t) => t.id === theme)) throw new UserError("Pick one of the themes.");
+  await db.insert(companySettings).values({ companyId: ctx.companyId, theme }).onDuplicateKeyUpdate({ set: { theme } });
+}
+
+const LOGO_TYPES: Record<string, (b: Buffer) => boolean> = {
+  "image/png": (b) => b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])),
+  "image/jpeg": (b) => b[0] === 0xff && b[1] === 0xd8,
+  "image/gif": (b) => b.subarray(0, 4).toString("ascii") === "GIF8",
+  "image/webp": (b) => b.subarray(0, 4).toString("ascii") === "RIFF" && b.subarray(8, 12).toString("ascii") === "WEBP",
+};
+export const MAX_LOGO_BYTES = 300_000;
+
+// Logo images: PNG, JPEG, GIF or WebP only (no SVG, which can carry scripts), checked by content.
+export async function saveLogo(db: Db, ctx: TenantContext, bytes: Buffer) {
+  assertCan(ctx.role, "company.edit");
+  if (bytes.length === 0) throw new UserError("Choose an image file.");
+  if (bytes.length > MAX_LOGO_BYTES) throw new UserError("That image is too big. Use one under 300 KB.");
+  const type = Object.keys(LOGO_TYPES).find((t) => LOGO_TYPES[t](bytes));
+  if (!type) throw new UserError("Use a PNG, JPG, GIF or WebP image.");
+  const logoDataUrl = `data:${type};base64,${bytes.toString("base64")}`;
+  await db.insert(companySettings).values({ companyId: ctx.companyId, logoDataUrl }).onDuplicateKeyUpdate({ set: { logoDataUrl } });
+  return createHash("md5").update(logoDataUrl).digest("hex").slice(0, 10);
+}
+
+export async function removeLogo(db: Db, ctx: TenantContext) {
+  assertCan(ctx.role, "company.edit");
+  await db.update(companySettings).set({ logoDataUrl: null }).where(eq(companySettings.companyId, ctx.companyId));
 }

@@ -87,3 +87,32 @@ export async function resendVerificationAction(): Promise<FormState> {
     return errorState(err);
   }
 }
+
+export async function saveThemeAction(_: FormState, form: FormData): Promise<FormState> {
+  const { ctx } = await requireContext();
+  try {
+    const { saveTheme } = await import("@/server/company");
+    await saveTheme(await getDb(), ctx, field(form, "theme"));
+  } catch (err) {
+    return errorState(err);
+  }
+  revalidatePath("/app", "layout");
+  return { ok: "Theme saved." };
+}
+
+export async function saveLogoAction(_: FormState, form: FormData): Promise<FormState> {
+  const { ctx } = await requireContext();
+  try {
+    const { saveLogo, removeLogo } = await import("@/server/company");
+    if (field(form, "remove") === "1") await removeLogo(await getDb(), ctx);
+    else {
+      const file = form.get("logo");
+      if (!(file instanceof File) || file.size === 0) return { error: "Choose an image file." };
+      await saveLogo(await getDb(), ctx, Buffer.from(await file.arrayBuffer()));
+    }
+  } catch (err) {
+    return errorState(err);
+  }
+  revalidatePath("/app", "layout");
+  return { ok: field(form, "remove") === "1" ? "Logo removed." : "Logo saved." };
+}

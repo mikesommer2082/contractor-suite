@@ -132,7 +132,7 @@ export function ItemManager({ items, categories, canEdit }: { items: ManagerItem
           <tbody>
             {shown.length === 0 ? <tr><td colSpan={15} className="note" style={{ padding: 16 }}>{rows.length ? "No items match the filter." : "No items yet. Click + Add row."}</td></tr> : null}
             {shown.map((r) => (
-              <tr key={r.key} style={{ background: r.error ? "#fde8e7" : r.dirty ? "#fff9e6" : undefined }}>
+              <tr key={r.key} style={{ background: r.error ? "var(--danger-soft)" : r.dirty ? "var(--changed)" : undefined }}>
                 <td style={td}><input type="checkbox" aria-label={`Select ${r.name}`} style={{ width: "auto", marginTop: 8 }} checked={selected.has(r.key)} onChange={(e) => setSelected((s) => { const n = new Set(s); if (e.target.checked) n.add(r.key); else n.delete(r.key); return n; })} /></td>
                 <td style={td}>
                   {inp(r, "name", 220, { placeholder: "Item name" })}

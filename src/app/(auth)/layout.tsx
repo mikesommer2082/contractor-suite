@@ -1,11 +1,13 @@
-import Link from "next/link";
+import { BRAND } from "@/lib/brand";
+import { BrandMark } from "@/components/brand-mark";
 
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="narrow">
-      <p style={{ textAlign: "center", marginBottom: 24 }}>
-        <Link href="/" style={{ fontWeight: 700, color: "var(--ink)", textDecoration: "none" }}>Contractor Financial Suite</Link>
-      </p>
+      <div className="auth-brand">
+        <BrandMark />
+        <p>{BRAND.tagline}</p>
+      </div>
       {children}
     </div>
   );

@@ -59,7 +59,7 @@ export function CategoryRow({ id, name, depth, parentId, markup, effectiveMarkup
   }
   const formId = `cat-${id}`;
   return (
-    <tr style={{ background: depth ? undefined : "#f8fafc" }}>
+    <tr style={{ background: depth ? undefined : "var(--soft)" }}>
       <td style={indent}>
         <form id={formId} action={action}>
           <input type="hidden" name="id" value={id} />

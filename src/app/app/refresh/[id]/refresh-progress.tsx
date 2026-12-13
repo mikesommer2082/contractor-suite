@@ -39,7 +39,7 @@ export function RefreshProgress({ initial }: { initial: Job }) {
       <p>
         {job.status === "running" ? "Checking prices at your stores. Large refreshes can take a few minutes; you can leave this page and come back." : job.status === "done" ? "Refresh finished." : "Refresh failed."}
       </p>
-      <div style={{ background: "#e8edf5", borderRadius: 99, height: 10, overflow: "hidden" }}>
+      <div style={{ background: "var(--brand-soft)", borderRadius: 99, height: 10, overflow: "hidden" }}>
         <div style={{ width: `${pct}%`, background: "var(--brand)", height: "100%", transition: "width .5s" }} />
       </div>
       <p className="note">{job.ok} prices updated · {job.failed} not found or failed (not billed) · {job.queued} waiting</p>

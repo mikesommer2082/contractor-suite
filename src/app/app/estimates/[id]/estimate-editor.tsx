@@ -275,7 +275,7 @@ export function EstimateEditor({ canEdit, estimate, customers: initialCustomers,
           </div>
         </div>
         {customerId === "new" ? (
-          <div className="card stack" style={{ background: "#f8fafc", marginBottom: 0 }}>
+          <div className="card stack" style={{ background: "var(--soft)", marginBottom: 0 }}>
             <strong>New customer</strong>
             <div className="grid2">
               <div><label htmlFor="nc-name">Name</label><input id="nc-name" value={newCust.name} onChange={(e) => setNewCust({ ...newCust, name: e.target.value })} autoFocus /></div>
@@ -337,7 +337,7 @@ export function EstimateEditor({ canEdit, estimate, customers: initialCustomers,
               ) : <td />;
               if (l.kind === "section") {
                 return (
-                  <tr key={l.key} style={{ background: "#f3f5f9" }}>
+                  <tr key={l.key} style={{ background: "var(--soft)" }}>
                     <td colSpan={6} style={cell}>
                       <input aria-label="Section heading" value={l.description} onChange={(e) => update(l.key, { description: e.target.value })} disabled={ro} style={{ fontWeight: 700 }} />
                     </td>
@@ -400,7 +400,7 @@ export function EstimateEditor({ canEdit, estimate, customers: initialCustomers,
               <button type="button" className="btn small secondary" onClick={addSection}>+ Section heading</button>
             </div>
             {newItem ? (
-              <div className="card stack" style={{ background: "#f8fafc", marginTop: 12, marginBottom: 0 }}>
+              <div className="card stack" style={{ background: "var(--soft)", marginTop: 12, marginBottom: 0 }}>
                 <strong>New item for the pricing database</strong>
                 {newItemError ? <p className="error" role="alert">{newItemError}</p> : null}
                 <div className="grid2">
@@ -442,13 +442,13 @@ export function EstimateEditor({ canEdit, estimate, customers: initialCustomers,
               <div className="card" role="listbox" style={{ position: "absolute", left: 12, right: 12, zIndex: 5, padding: 4, marginTop: 4, boxShadow: "0 6px 20px rgba(0,0,0,.12)" }}>
                 {found.map((it, i) => (
                   <div key={it.id} role="option" aria-selected={i === highlight} onMouseDown={(e) => { e.preventDefault(); addItem(it); }} onMouseEnter={() => setHighlight(i)}
-                    style={{ padding: "8px 10px", borderRadius: 6, cursor: "pointer", background: i === highlight ? "#e8edf5" : undefined, display: "flex", justifyContent: "space-between", gap: 12 }}>
+                    style={{ padding: "8px 10px", borderRadius: 6, cursor: "pointer", background: i === highlight ? "var(--brand-soft)" : undefined, display: "flex", justifyContent: "space-between", gap: 12 }}>
                     <span>{it.name} <span className="note">{it.categoryName ?? ""} · {it.unit}</span></span>
                     <span>{formatCents(it.sellCents)}{it.laborHoursX100 !== null ? ` + ${formatHours(it.laborHoursX100)}` : it.laborCents ? ` + ${formatCents(it.laborCents)}` : ""}</span>
                   </div>
                 ))}
                 <div role="option" aria-selected={highlight === found.length} onMouseDown={(e) => { e.preventDefault(); addCustom(search.trim()); setSearch(""); }} onMouseEnter={() => setHighlight(found.length)}
-                  style={{ padding: "8px 10px", borderRadius: 6, cursor: "pointer", background: highlight === found.length ? "#e8edf5" : undefined }}>
+                  style={{ padding: "8px 10px", borderRadius: 6, cursor: "pointer", background: highlight === found.length ? "var(--brand-soft)" : undefined }}>
                   Add &ldquo;{search.trim()}&rdquo; to this estimate only
                 </div>
                 <div role="option" aria-selected={false} onMouseDown={(e) => { e.preventDefault(); openNewItem(search.trim()); }}

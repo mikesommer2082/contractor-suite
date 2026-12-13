@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { getDb } from "@/db";
 import { requireContext } from "@/server/session";
 import { getEstimate } from "@/server/estimates";
-import { getCompany, getCompanyProfile } from "@/server/company";
+import { getBranding, getCompany, getCompanyProfile } from "@/server/company";
 import { NotFoundError } from "@/server/errors";
 import { formatQty, lineTotals, unitLaborCents } from "@/lib/estimate";
 import { formatCents, formatPercentBp } from "@/lib/money";
@@ -23,7 +23,7 @@ export default async function PrintEstimatePage({ params, searchParams }: { para
     if (err instanceof NotFoundError) notFound();
     throw err;
   }
-  const [company, profile] = await Promise.all([getCompany(db, ctx), getCompanyProfile(db, ctx)]);
+  const [company, profile, look] = await Promise.all([getCompany(db, ctx), getCompanyProfile(db, ctx), getBranding(db, ctx)]);
   const { estimate, lines, customer, totals } = data;
   const rate = estimate.laborRateCents;
   const r = { textAlign: "right" as const };
@@ -39,10 +39,16 @@ export default async function PrintEstimatePage({ params, searchParams }: { para
       </form>
 
       <div className="row" style={{ justifyContent: "space-between", alignItems: "flex-start" }}>
-        <div>
+        <div className="row" style={{ alignItems: "flex-start", gap: 16 }}>
+          {look.logoVersion ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={`/api/logo?v=${look.logoVersion}`} alt="" style={{ maxHeight: 72, maxWidth: 200, objectFit: "contain" }} />
+          ) : null}
+          <div>
           <h1 style={{ margin: 0 }}>{company?.name}</h1>
           {profile.address ? <div>{profile.address}</div> : null}
           <div>{[profile.phone, profile.email].filter(Boolean).join(" · ")}</div>
+          </div>
         </div>
         <div style={r}>
           <h2 style={{ margin: 0, fontSize: "1.4rem" }}>Estimate</h2>

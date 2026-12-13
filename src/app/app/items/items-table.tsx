@@ -142,7 +142,7 @@ export function ItemsTable({ items, categories, canEdit, filtered }: { items: Ro
             {items.map((i, idx) => {
               // A heading row each time the category changes (items arrive in category order).
               const heading = idx === 0 || items[idx - 1].categoryName !== i.categoryName ? (
-                <tr key={`h-${i.id}`} style={{ background: "#f3f5f9" }}>
+                <tr key={`h-${i.id}`} style={{ background: "var(--soft)" }}>
                   <td colSpan={canEdit ? 10 : 9} style={{ fontWeight: 700, padding: "6px 8px" }}>{i.categoryName ?? "No category"}</td>
                 </tr>
               ) : null;

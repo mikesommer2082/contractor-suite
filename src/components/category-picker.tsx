@@ -70,7 +70,7 @@ export function CategoryPicker({ categories, defaultId, disabled, name = "catego
         </div>
       ) : null}
       {adding ? (
-        <div className="card stack" style={{ background: "#f8fafc", padding: 12, marginBottom: 0 }}>
+        <div className="card stack" style={{ background: "var(--soft)", padding: 12, marginBottom: 0 }}>
           <strong>{adding === "sub" ? `New sub-category of ${main?.name}` : "New category"}</strong>
           {error ? <p className="error" role="alert">{error}</p> : null}
           <div className="grid2">
