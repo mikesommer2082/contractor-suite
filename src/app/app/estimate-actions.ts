@@ -82,6 +82,7 @@ export async function saveCompanyProfileAction(_: FormState, form: FormData): Pr
   const values = {
     address: field(form, "address"), phone: field(form, "phone"), email: field(form, "email"),
     tax: field(form, "tax"), laborRate: field(form, "laborRate"), terms: field(form, "terms"),
+    invoiceTerms: field(form, "invoiceTerms"), dueDays: field(form, "dueDays"),
   };
   try {
     let tax: number | null, rate: number | null;
@@ -90,6 +91,8 @@ export async function saveCompanyProfileAction(_: FormState, form: FormData): Pr
     await saveCompanyProfile(await getDb(), ctx, {
       address: values.address, phone: values.phone, email: values.email,
       defaultTaxBp: tax ?? 0, defaultLaborRateCents: rate, estimateTerms: values.terms,
+      invoiceTerms: values.invoiceTerms,
+      invoiceDueDays: values.dueDays.trim() === "" ? 30 : /^\d+$/.test(values.dueDays.trim()) ? Number(values.dueDays.trim()) : -1,
     });
   } catch (err) {
     return errorState(err, values);

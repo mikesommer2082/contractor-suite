@@ -73,7 +73,7 @@ export async function createEstimate(db: Db, ctx: TenantContext, opts: { custome
   }
 }
 
-async function checkCustomer(db: Db, ctx: TenantContext, customerId: number) {
+export async function checkCustomer(db: Db, ctx: TenantContext, customerId: number) {
   const [c] = await db.select({ id: customers.id }).from(customers).where(and(eq(customers.id, customerId), eq(customers.companyId, ctx.companyId)));
   if (!c) throw new UserError("Pick a customer from the list.");
 }
@@ -98,7 +98,7 @@ export async function getEstimate(db: Db, ctx: TenantContext, id: number) {
   return { estimate, lines, customer, totals: estimateTotals(lines, estimate.taxBp, estimate.laborRateCents) };
 }
 
-function cleanLine(l: LineInput, i: number) {
+export function cleanLine(l: LineInput, i: number) {
   if (!(LINE_KINDS as readonly string[]).includes(l.kind)) throw new UserError(`Line ${i + 1} has an unknown type.`);
   const description = l.description.trim().slice(0, 300);
   if (!description) throw new UserError(`Line ${i + 1} needs a description.`);
@@ -122,19 +122,9 @@ function cleanLine(l: LineInput, i: number) {
   };
 }
 
-// Saves the whole estimate: header and every line, replacing the old lines.
-export async function saveEstimate(db: Db, ctx: TenantContext, id: number, input: EstimateInput): Promise<{ customerId: number | null }> {
-  assertCan(ctx.role, "data.edit");
-  await findEstimate(db, ctx, id);
-  if (!(ESTIMATE_STATUSES as readonly string[]).includes(input.status)) throw new UserError("Pick a status.");
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.estimateDate)) throw new UserError("Enter the estimate date.");
-  if (!Number.isInteger(input.taxBp) || input.taxBp < 0 || input.taxBp > 3000) throw new UserError("Sales tax must be between 0% and 30%.");
-  if (input.laborRateCents !== null && (!Number.isInteger(input.laborRateCents) || input.laborRateCents < 0 || input.laborRateCents > 100000)) {
-    throw new UserError("Labor rate must be between $0 and $1,000 an hour.");
-  }
-  if (input.lines.length > MAX_LINES) throw new UserError(`An estimate can have up to ${MAX_LINES} lines.`);
-  const lines = input.lines.map(cleanLine);
-
+// Item and assembly lines may only point at this company's items and assemblies;
+// links to anything else are dropped (the line itself is kept).
+export async function fixLineRefs(db: Db, ctx: TenantContext, lines: { itemId: number | null; assemblyId: number | null }[]) {
   // Item lines may only point at this company's items.
   const itemIds = [...new Set(lines.map((l) => l.itemId).filter((x): x is number => x !== null))];
   if (itemIds.length) {
@@ -149,6 +139,22 @@ export async function saveEstimate(db: Db, ctx: TenantContext, id: number, input
     const ok = new Set(found.map((f) => f.id));
     for (const l of lines) if (l.assemblyId != null && !ok.has(l.assemblyId)) l.assemblyId = null;
   }
+}
+
+// Saves the whole estimate: header and every line, replacing the old lines.
+export async function saveEstimate(db: Db, ctx: TenantContext, id: number, input: EstimateInput): Promise<{ customerId: number | null }> {
+  assertCan(ctx.role, "data.edit");
+  await findEstimate(db, ctx, id);
+  if (!(ESTIMATE_STATUSES as readonly string[]).includes(input.status)) throw new UserError("Pick a status.");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.estimateDate)) throw new UserError("Enter the estimate date.");
+  if (!Number.isInteger(input.taxBp) || input.taxBp < 0 || input.taxBp > 3000) throw new UserError("Sales tax must be between 0% and 30%.");
+  if (input.laborRateCents !== null && (!Number.isInteger(input.laborRateCents) || input.laborRateCents < 0 || input.laborRateCents > 100000)) {
+    throw new UserError("Labor rate must be between $0 and $1,000 an hour.");
+  }
+  if (input.lines.length > MAX_LINES) throw new UserError(`An estimate can have up to ${MAX_LINES} lines.`);
+  const lines = input.lines.map(cleanLine);
+
+  await fixLineRefs(db, ctx, lines);
 
   let customerId = input.customerId;
   if (input.newCustomer && input.newCustomer.name.trim()) customerId = await createCustomer(db, ctx, input.newCustomer);

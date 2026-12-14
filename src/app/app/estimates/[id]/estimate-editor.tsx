@@ -8,6 +8,7 @@ import { formatCents, formatHours, formatPercentBp, parseDollars, parseHours, pa
 import { ESTIMATE_STATUSES, type LineKind } from "@/db/schema";
 import type { EstimateInput, LineInput } from "@/server/estimates";
 import { ConfirmButton } from "@/components/confirm-button";
+import { newInvoiceAction } from "../../invoice-actions";
 
 type CustomerOpt = { id: number; name: string; phone: string; address: string };
 type ItemOpt = { id: number; name: string; unit: string; categoryName: string | null; skus?: string; sellCents: number | null; costCents: number | null; laborCents: number; laborHoursX10000: number | null };
@@ -108,6 +109,7 @@ export function EstimateEditor({ canEdit, estimate, customers: initialCustomers,
   const qtyRefs = useRef(new Map<number, HTMLInputElement>());
   const focusKey = useRef<number | null>(null);
   const first = useRef(true);
+  const invoiceForm = useRef<HTMLFormElement>(null);
   const saving = useRef(false);
   const pending = useRef(false);
 
@@ -571,6 +573,10 @@ export function EstimateEditor({ canEdit, estimate, customers: initialCustomers,
 
       {canEdit ? (
         <div className="row">
+          <form action={newInvoiceAction} ref={invoiceForm}>
+            <input type="hidden" name="estimateId" value={estimate.id} />
+            <button className="btn small" type="button" onClick={async () => { await save(); invoiceForm.current?.requestSubmit(); }}>Create invoice</button>
+          </form>
           <form action={duplicateEstimateAction}>
             <input type="hidden" name="id" value={estimate.id} />
             <button className="btn small secondary" type="submit">Copy to a new estimate</button>

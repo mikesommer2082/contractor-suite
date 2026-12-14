@@ -4,6 +4,9 @@ import { getDb } from "@/db";
 import { requireContext } from "@/server/session";
 import { getCustomer } from "@/server/customers";
 import { listEstimates } from "@/server/estimates";
+import { listInvoices } from "@/server/invoices";
+import { INVOICE_STATUS_LABEL } from "@/lib/invoice";
+import { newInvoiceAction } from "../../invoice-actions";
 import { can } from "@/server/permissions";
 import { NotFoundError } from "@/server/errors";
 import { formatCents } from "@/lib/money";
@@ -23,7 +26,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
     if (err instanceof NotFoundError) notFound();
     throw err;
   }
-  const ests = await listEstimates(db, ctx, { customerId: id });
+  const [ests, invs] = await Promise.all([listEstimates(db, ctx, { customerId: id }), listInvoices(db, ctx, { customerId: id })]);
   const edit = can(ctx.role, "data.edit");
   return (
     <>
@@ -59,9 +62,35 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
           </table>
         )}
       </div>
-      <div className="card">
-        <h2>Invoices</h2>
-        <p className="note" style={{ margin: 0 }}>Invoices for this customer will show here once billing is built.</p>
+      <div className="card" style={{ padding: 0, overflowX: "auto" }}>
+        <div className="row" style={{ justifyContent: "space-between", padding: "16px 16px 0" }}>
+          <h2 style={{ margin: 0 }}>Invoices</h2>
+          {edit ? (
+            <form action={newInvoiceAction}>
+              <input type="hidden" name="customerId" value={customer.id} />
+              <button className="btn small secondary" type="submit">New invoice</button>
+            </form>
+          ) : null}
+        </div>
+        {invs.length === 0 ? (
+          <p className="note" style={{ padding: 16, margin: 0 }}>No invoices yet.</p>
+        ) : (
+          <table>
+            <thead><tr><th>#</th><th>Project</th><th className="hide-sm">Date</th><th>Status</th><th style={{ textAlign: "right" }}>Total</th><th style={{ textAlign: "right" }}>Balance</th></tr></thead>
+            <tbody>
+              {invs.map((i) => (
+                <tr key={i.id}>
+                  <td><Link href={`/app/invoices/${i.id}`}>{i.number}</Link></td>
+                  <td>{i.projectName ?? ""}</td>
+                  <td className="hide-sm">{i.invoiceDate}</td>
+                  <td><span className="pill">{INVOICE_STATUS_LABEL[i.status]}</span></td>
+                  <td style={{ textAlign: "right" }}>{formatCents(i.total)}</td>
+                  <td style={{ textAlign: "right" }}>{i.status === "void" ? "" : formatCents(i.balance)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
       </div>
       {edit ? (
         <form action={deleteCustomerAction}>

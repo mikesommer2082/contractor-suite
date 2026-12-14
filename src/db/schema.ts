@@ -1,5 +1,5 @@
 import {
-  mysqlTable, int, varchar, timestamp, datetime, boolean, mysqlEnum, uniqueIndex, index, char, date, mediumtext,
+  mysqlTable, int, varchar, timestamp, datetime, boolean, mysqlEnum, uniqueIndex, index, char, date, mediumtext, text,
 } from "drizzle-orm/mysql-core";
 
 export const ROLES = ["owner", "estimator", "viewer"] as const;
@@ -110,6 +110,9 @@ export const companySettings = mysqlTable("company_settings", {
   defaultTaxBp: int("default_tax_bp").notNull().default(0),
   defaultLaborRateCents: int("default_labor_rate_cents"),
   estimateTerms: varchar("estimate_terms", { length: 2000 }),
+  // Invoice defaults: terms printed on invoices and days until payment is due.
+  invoiceTerms: varchar("invoice_terms", { length: 2000 }),
+  invoiceDueDays: int("invoice_due_days").notNull().default(30),
   // Look and feel: a theme id from src/lib/themes.ts and an optional logo image (data URL, under 300 KB).
   theme: varchar("theme", { length: 20 }),
   logoDataUrl: mediumtext("logo_data_url"),
@@ -342,4 +345,92 @@ export const estimateLines = mysqlTable(
     laborHoursX10000: int("labor_hours_x10000"),
   },
   (t) => [index("estimate_lines_estimate_idx").on(t.estimateId, t.position)],
+);
+
+
+// ---------------- Invoices ----------------
+
+export const INVOICE_STATUSES = ["draft", "sent", "paid", "void"] as const;
+export type InvoiceStatus = (typeof INVOICE_STATUSES)[number];
+
+export const invoices = mysqlTable(
+  "invoices",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    companyId: int("company_id").notNull().references(() => companies.id, { onDelete: "cascade" }),
+    // Shown to the customer; counts up per company from 1001.
+    number: int("number").notNull(),
+    customerId: int("customer_id").references(() => customers.id, { onDelete: "set null" }),
+    estimateId: int("estimate_id").references(() => estimates.id, { onDelete: "set null" }),
+    projectName: varchar("project_name", { length: 200 }),
+    projectAddress: varchar("project_address", { length: 300 }),
+    // Free text: scope of work, dates, permit numbers, anything the customer should see.
+    projectDetails: text("project_details"),
+    invoiceDate: date("invoice_date", { mode: "string" }).notNull(),
+    dueDate: date("due_date", { mode: "string" }),
+    status: mysqlEnum("status", INVOICE_STATUSES).notNull().default("draft"),
+    taxBp: int("tax_bp").notNull().default(0),
+    laborRateCents: int("labor_rate_cents"),
+    // Deposits and payments already received; the invoice shows the balance due.
+    amountPaidCents: int("amount_paid_cents").notNull().default(0),
+    terms: text("terms"),
+    notes: varchar("notes", { length: 2000 }),
+    // Secret for the customer's view link (/i/<token>). A new one cancels old links.
+    publicToken: varchar("public_token", { length: 64 }).notNull(),
+    sentAt: datetime("sent_at"),
+    paidAt: datetime("paid_at"),
+    createdBy: int("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().onUpdateNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex("invoices_company_number_uq").on(t.companyId, t.number),
+    uniqueIndex("invoices_token_uq").on(t.publicToken),
+    index("invoices_customer_idx").on(t.customerId),
+  ],
+);
+
+export const CHANGE_KINDS = ["change_order", "addition"] as const;
+export type ChangeKind = (typeof CHANGE_KINDS)[number];
+
+// A change order or addition on an invoice: spelled out in detail, with its own lines.
+export const invoiceChanges = mysqlTable(
+  "invoice_changes",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    companyId: int("company_id").notNull().references(() => companies.id, { onDelete: "cascade" }),
+    invoiceId: int("invoice_id").notNull().references(() => invoices.id, { onDelete: "cascade" }),
+    position: int("position").notNull(),
+    kind: mysqlEnum("kind", CHANGE_KINDS).notNull(),
+    title: varchar("title", { length: 200 }).notNull(),
+    description: text("description"),
+    changeDate: date("change_date", { mode: "string" }),
+    // Who approved it and how ("Signed by Jane Smith", "Approved by text").
+    approvedBy: varchar("approved_by", { length: 200 }),
+  },
+  (t) => [index("invoice_changes_invoice_idx").on(t.invoiceId, t.position)],
+);
+
+// Same shape as estimate lines. change_position says which change order a line
+// belongs to (its position on the invoice), or null for the original work.
+export const invoiceLines = mysqlTable(
+  "invoice_lines",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    companyId: int("company_id").notNull().references(() => companies.id, { onDelete: "cascade" }),
+    invoiceId: int("invoice_id").notNull().references(() => invoices.id, { onDelete: "cascade" }),
+    changePosition: int("change_position"),
+    position: int("position").notNull(),
+    kind: mysqlEnum("kind", LINE_KINDS).notNull(),
+    itemId: int("item_id").references(() => items.id, { onDelete: "set null" }),
+    assemblyId: int("assembly_id").references(() => assemblies.id, { onDelete: "set null" }),
+    description: varchar("description", { length: 300 }).notNull(),
+    unit: varchar("unit", { length: 30 }),
+    qtyX1000: int("qty_x1000").notNull().default(0),
+    materialCents: int("material_cents").notNull().default(0),
+    costCents: int("cost_cents"),
+    laborCents: int("labor_cents").notNull().default(0),
+    laborHoursX10000: int("labor_hours_x10000"),
+  },
+  (t) => [index("invoice_lines_invoice_idx").on(t.invoiceId, t.changePosition, t.position)],
 );

@@ -8,7 +8,7 @@ export function mailConfigured() {
   return Boolean(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS);
 }
 
-export async function sendMail(to: string, subject: string, text: string): Promise<boolean> {
+export async function sendMail(to: string, subject: string, text: string, opts: { replyTo?: string; fromName?: string } = {}): Promise<boolean> {
   if (!mailConfigured()) {
     if (process.env.NODE_ENV !== "production") console.log(`[mail not configured] to=${to} subject=${subject}\n${text}`);
     else console.warn(`[mail not configured] email to ${to} (${subject}) was not sent`);
@@ -23,8 +23,8 @@ export async function sendMail(to: string, subject: string, text: string): Promi
   });
   const address = process.env.MAIL_FROM || process.env.SMTP_USER || "";
   // Show the product name as the sender unless MAIL_FROM already has one ("Name <addr>").
-  const from = address.includes("<") ? address : { name: BRAND.name, address };
-  await transport.sendMail({ from, to, subject, text });
+  const from = address.includes("<") ? address : { name: opts.fromName ? `${opts.fromName} via ${BRAND.name}` : BRAND.name, address };
+  await transport.sendMail({ from, to, subject, text, ...(opts.replyTo ? { replyTo: opts.replyTo } : {}) });
   return true;
 }
 

@@ -30,6 +30,8 @@ export default async function SettingsPage() {
             tax: p.defaultTaxBp ? String(p.defaultTaxBp / 100) : "",
             laborRate: p.defaultLaborRateCents === null ? "" : (p.defaultLaborRateCents / 100).toFixed(2),
             terms: p.estimateTerms ?? "",
+            invoiceTerms: p.invoiceTerms ?? "",
+            dueDays: String(p.invoiceDueDays ?? 30),
           }}
         />
       ) : null}

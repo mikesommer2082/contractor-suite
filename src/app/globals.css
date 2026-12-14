@@ -103,3 +103,9 @@ textarea { font: inherit; }
   .splash img { animation: none; }
 }
 @media print { .splash { display: none; } }
+
+/* ---- Invoice document ---- */
+.invoice-doc .doc-block { margin-top: 20px; }
+.invoice-doc .doc-block h3 { font-size: 1.05rem; margin: 0 0 6px; }
+.invoice-doc .change-block { border-top: 2px solid var(--line); padding-top: 12px; }
+@media print { .invoice-doc .change-block { break-inside: avoid-page; } }

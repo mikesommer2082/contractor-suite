@@ -28,6 +28,9 @@ export type CompanyProfile = {
   defaultTaxBp: number;
   defaultLaborRateCents: number | null;
   estimateTerms: string | null;
+  // Invoice defaults. Left out when saving = keep what's stored.
+  invoiceTerms?: string | null;
+  invoiceDueDays?: number;
 };
 
 // Company details printed on estimates, and the defaults new estimates start with.
@@ -37,6 +40,7 @@ export async function getCompanyProfile(db: Db, ctx: TenantContext): Promise<Com
     .select({
       address: companySettings.address, phone: companySettings.phone, email: companySettings.email, defaultTaxBp: companySettings.defaultTaxBp,
       defaultLaborRateCents: companySettings.defaultLaborRateCents, estimateTerms: companySettings.estimateTerms,
+      invoiceTerms: companySettings.invoiceTerms, invoiceDueDays: companySettings.invoiceDueDays,
     })
     .from(companySettings)
     .where(eq(companySettings.companyId, ctx.companyId));
@@ -47,6 +51,8 @@ export async function getCompanyProfile(db: Db, ctx: TenantContext): Promise<Com
     defaultTaxBp: s?.defaultTaxBp ?? 0,
     defaultLaborRateCents: s?.defaultLaborRateCents ?? null,
     estimateTerms: s?.estimateTerms ?? null,
+    invoiceTerms: s?.invoiceTerms ?? null,
+    invoiceDueDays: s?.invoiceDueDays ?? 30,
   };
 }
 
@@ -54,7 +60,12 @@ export async function saveCompanyProfile(db: Db, ctx: TenantContext, p: CompanyP
   assertCan(ctx.role, "company.edit");
   if (p.defaultTaxBp < 0 || p.defaultTaxBp > 3000) throw new UserError("Sales tax must be between 0% and 30%.");
   if (p.defaultLaborRateCents !== null && (p.defaultLaborRateCents < 0 || p.defaultLaborRateCents > 100000)) throw new UserError("Labor rate must be between $0 and $1,000 an hour.");
+  if (p.invoiceDueDays !== undefined && (!Number.isInteger(p.invoiceDueDays) || p.invoiceDueDays < 0 || p.invoiceDueDays > 365)) {
+    throw new UserError("Days until an invoice is due must be between 0 and 365.");
+  }
   const values = {
+    ...(p.invoiceTerms !== undefined ? { invoiceTerms: p.invoiceTerms?.trim().slice(0, 2000) || null } : {}),
+    ...(p.invoiceDueDays !== undefined ? { invoiceDueDays: p.invoiceDueDays } : {}),
     address: p.address?.trim().slice(0, 300) || null,
     phone: p.phone?.trim().slice(0, 40) || null,
     email: p.email?.trim().slice(0, 254) || null,
