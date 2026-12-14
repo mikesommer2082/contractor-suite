@@ -13,7 +13,7 @@ type Field = keyof Omit<ManagerRow, "key" | "id">;
 let seq = 1;
 const blank = (): Row => ({
   key: `new-${seq++}`, id: null, name: "", unit: "ea", categoryId: "", costSource: "manual", manualCost: "", markupOverride: "",
-  labor: "", laborType: "hours", notes: "", homedepot: "", lowes: "", menards: "", pack_homedepot: "", pack_lowes: "", pack_menards: "", sku_homedepot: "", sku_lowes: "", sku_menards: "", costCents: null, sellCents: null, dirty: true,
+  labor: "", laborType: "hours", notes: "", manufacturer: "", modelNumber: "", homedepot: "", lowes: "", menards: "", pack_homedepot: "", pack_lowes: "", pack_menards: "", sku_homedepot: "", sku_lowes: "", sku_menards: "", costCents: null, sellCents: null, dirty: true,
 });
 
 export function ItemManager({ items, categories, canEdit }: { items: ManagerItem[]; categories: { id: number; name: string; markupBp: number }[]; canEdit: boolean }) {
@@ -38,7 +38,7 @@ export function ItemManager({ items, categories, canEdit }: { items: ManagerItem
   const shown = useMemo(() => {
     const words = filter.toLowerCase().split(/\s+/).filter(Boolean);
     const catName = new Map(categories.map((c) => [String(c.id), c.name.toLowerCase()]));
-    return rows.filter((r) => r.dirty || words.every((w) => `${r.name} ${r.notes} ${r.sku_homedepot} ${r.sku_lowes} ${r.sku_menards} ${catName.get(r.categoryId) ?? ""}`.toLowerCase().includes(w)));
+    return rows.filter((r) => r.dirty || words.every((w) => `${r.name} ${r.manufacturer} ${r.modelNumber} ${r.notes} ${r.sku_homedepot} ${r.sku_lowes} ${r.sku_menards} ${catName.get(r.categoryId) ?? ""}`.toLowerCase().includes(w)));
   }, [rows, filter, categories]);
   const dirtyCount = rows.filter((r) => r.dirty).length;
 
@@ -51,8 +51,8 @@ export function ItemManager({ items, categories, canEdit }: { items: ManagerItem
     setBusy(true);
     setMessage({});
     try {
-      const res = await saveManagerRowsAction(dirty.map(({ key, id, name, unit, categoryId, costSource, manualCost, markupOverride, labor, laborType, notes, homedepot, lowes, menards, pack_homedepot, pack_lowes, pack_menards, sku_homedepot, sku_lowes, sku_menards }) =>
-        ({ key, id, name, unit, categoryId, costSource, manualCost, markupOverride, labor, laborType, notes, homedepot, lowes, menards, pack_homedepot, pack_lowes, pack_menards, sku_homedepot, sku_lowes, sku_menards })));
+      const res = await saveManagerRowsAction(dirty.map(({ key, id, name, unit, categoryId, costSource, manualCost, markupOverride, labor, laborType, notes, manufacturer, modelNumber, homedepot, lowes, menards, pack_homedepot, pack_lowes, pack_menards, sku_homedepot, sku_lowes, sku_menards }) =>
+        ({ key, id, name, unit, categoryId, costSource, manualCost, markupOverride, labor, laborType, notes, manufacturer, modelNumber, homedepot, lowes, menards, pack_homedepot, pack_lowes, pack_menards, sku_homedepot, sku_lowes, sku_menards })));
       const byKey = new Map(res.map((r) => [r.key, r]));
       const failed = res.filter((r) => r.error).length;
       setRows((rs) => rs.map((r) => {
@@ -109,7 +109,7 @@ export function ItemManager({ items, categories, canEdit }: { items: ManagerItem
       </div>
       <p className="note" style={{ marginTop: -6 }}>Edit any cell, then click Save changes. Changed rows are highlighted. &quot;Per pkg&quot; is how many units come in the store&apos;s package (blank = 1); the cost is the store price divided by it. Prices are refreshed from the price list page.</p>
       <div className="card row" style={{ padding: 12, position: "sticky", top: 0, zIndex: 3 }}>
-        <input placeholder="Filter by name, category, notes or SKU" value={filter} onChange={(e) => setFilter(e.target.value)} style={{ flex: "1 1 220px", width: "auto" }} />
+        <input placeholder="Filter by name, category, manufacturer, model, notes or SKU" value={filter} onChange={(e) => setFilter(e.target.value)} style={{ flex: "1 1 220px", width: "auto" }} />
         {canEdit ? (
           <>
             <button type="button" className="btn secondary" onClick={() => { setRows((rs) => [blank(), ...rs]); setFilter(""); }}>+ Add row</button>
@@ -120,17 +120,17 @@ export function ItemManager({ items, categories, canEdit }: { items: ManagerItem
       </div>
       {message.error ? <p className="error" role="alert">{message.error}</p> : message.ok ? <p className="ok" role="status">{message.ok}</p> : null}
       <div className="card" style={{ padding: 0, overflowX: "auto" }}>
-        <table style={{ minWidth: 2200 }}>
+        <table style={{ minWidth: 2500 }}>
           <thead>
             <tr>
               <th style={td}><input type="checkbox" aria-label="Select all" style={{ width: "auto" }} checked={shown.length > 0 && shown.every((r) => selected.has(r.key))} onChange={(e) => setSelected(e.target.checked ? new Set(shown.map((r) => r.key)) : new Set())} /></th>
-              <th style={td}>Name</th><th style={td}>Unit</th><th style={td}>Category</th><th style={td}>Cost from</th><th style={td}>Manual cost $</th>
+              <th style={td}>Name</th><th style={td}>Unit</th><th style={td}>Manufacturer</th><th style={td}>Model #</th><th style={td}>Category</th><th style={td}>Cost from</th><th style={td}>Manual cost $</th>
               <th style={td}>Markup % (override)</th><th style={td}>Labor</th><th style={td}>Labor in</th><th style={td}>Home Depot link</th><th style={td} title="Units per package">HD per pkg</th><th style={td}>HD SKU</th><th style={td}>Lowe&apos;s link</th><th style={td} title="Units per package">Lowe&apos;s per pkg</th><th style={td}>Lowe&apos;s item #</th>
               <th style={td}>Menards link</th><th style={td} title="Units per package">Menards per pkg</th><th style={td}>Menards SKU</th><th style={td}>Notes</th><th style={{ ...td, textAlign: "right" }}>Cost</th><th style={{ ...td, textAlign: "right" }}>Sell</th>
             </tr>
           </thead>
           <tbody>
-            {shown.length === 0 ? <tr><td colSpan={21} className="note" style={{ padding: 16 }}>{rows.length ? "No items match the filter." : "No items yet. Click + Add row."}</td></tr> : null}
+            {shown.length === 0 ? <tr><td colSpan={23} className="note" style={{ padding: 16 }}>{rows.length ? "No items match the filter." : "No items yet. Click + Add row."}</td></tr> : null}
             {shown.map((r) => (
               <tr key={r.key} style={{ background: r.error ? "var(--danger-soft)" : r.dirty ? "var(--changed)" : undefined }}>
                 <td style={td}><input type="checkbox" aria-label={`Select ${r.name}`} style={{ width: "auto", marginTop: 8 }} checked={selected.has(r.key)} onChange={(e) => setSelected((s) => { const n = new Set(s); if (e.target.checked) n.add(r.key); else n.delete(r.key); return n; })} /></td>
@@ -139,6 +139,8 @@ export function ItemManager({ items, categories, canEdit }: { items: ManagerItem
                   {r.error ? <div style={{ color: "var(--danger)", fontSize: ".8rem", maxWidth: 220 }}>{r.error}</div> : null}
                 </td>
                 <td style={td}>{inp(r, "unit", 60)}</td>
+                <td style={td}>{inp(r, "manufacturer", 120)}</td>
+                <td style={td}>{inp(r, "modelNumber", 110)}</td>
                 <td style={td}>{sel(r, "categoryId", [["", "None"], ...categories.map((c) => [String(c.id), `${c.name} (${formatPercentBp(c.markupBp)})`] as [string, string])], 160)}</td>
                 <td style={td}>{sel(r, "costSource", [["lowest", "Lowest store"], ["homedepot", "Home Depot"], ["lowes", "Lowe's"], ["menards", "Menards"], ["manual", "Manual"]], 130)}</td>
                 <td style={td}>{inp(r, "manualCost", 90, { inputMode: "decimal" })}</td>

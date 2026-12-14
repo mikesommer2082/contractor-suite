@@ -43,6 +43,8 @@ export default async function ItemPage({ params, searchParams }: { params: Promi
           costSource: item.costSource,
           manualCost: dollars(item.manualCostCents),
           notes: item.notes ?? "",
+          manufacturer: item.manufacturer ?? "",
+          modelNumber: item.modelNumber ?? "",
           links: { homedepot: link("homedepot"), lowes: link("lowes"), menards: link("menards") },
           packs: { homedepot: pack("homedepot"), lowes: pack("lowes"), menards: pack("menards") },
           skus: { homedepot: sku("homedepot"), lowes: sku("lowes"), menards: sku("menards") },

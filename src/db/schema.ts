@@ -149,6 +149,9 @@ export const items = mysqlTable(
     costSource: mysqlEnum("cost_source", COST_SOURCES).notNull().default("lowest"),
     manualCostCents: int("manual_cost_cents"),
     notes: varchar("notes", { length: 1000 }),
+    // Brand and manufacturer's model number; filled by a price refresh when blank.
+    manufacturer: varchar("manufacturer", { length: 100 }),
+    modelNumber: varchar("model_number", { length: 60 }),
     createdAt: timestamp("created_at").defaultNow().notNull(),
     updatedAt: timestamp("updated_at").defaultNow().onUpdateNow().notNull(),
   },

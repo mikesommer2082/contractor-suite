@@ -21,6 +21,9 @@ export type ItemInput = {
   costSource: string;
   manualCostCents: number | null;
   notes: string;
+  // undefined = leave the stored value alone.
+  manufacturer?: string;
+  modelNumber?: string;
   links: Partial<Record<Retailer, string>>;
   // Units per store package, in thousandths; blank (null) means 1.
   packs?: Partial<Record<Retailer, number | null>>;
@@ -55,6 +58,8 @@ export type ItemView = {
   costSource: CostSource;
   manualCostCents: number | null;
   notes: string | null;
+  manufacturer: string | null;
+  modelNumber: string | null;
   links: StoreLinkView[];
   priced: ReturnType<typeof priceItem>;
 };
@@ -99,6 +104,8 @@ function clean(input: ItemInput) {
       costSource: input.costSource as CostSource,
       manualCostCents: input.manualCostCents,
       notes: input.notes.trim().slice(0, 1000) || null,
+      ...(input.manufacturer !== undefined ? { manufacturer: input.manufacturer.trim().slice(0, 100) || null } : {}),
+      ...(input.modelNumber !== undefined ? { modelNumber: input.modelNumber.replace(/^\s*model\s*#?\s*/i, "").trim().slice(0, 60) || null } : {}),
     },
     links,
   };
@@ -171,12 +178,12 @@ export async function listItems(db: Db, ctx: TenantContext, filter: ItemFilter =
   const where: SQL[] = [eq(items.companyId, ctx.companyId)];
   if (filter.search?.trim()) {
     const pat = `%${filter.search.trim().replace(/[%_\\]/g, "\\$&")}%`;
-    // Name, or a store SKU / product number.
+    // Name, manufacturer, model number, or a store SKU / product number.
     const bySku = db
       .select({ id: itemStoreLinks.itemId })
       .from(itemStoreLinks)
       .where(and(eq(itemStoreLinks.companyId, ctx.companyId), or(like(itemStoreLinks.sku, pat), like(itemStoreLinks.productId, pat))));
-    where.push(or(like(items.name, pat), inArray(items.id, bySku))!);
+    where.push(or(like(items.name, pat), like(items.manufacturer, pat), like(items.modelNumber, pat), inArray(items.id, bySku))!);
   }
   const cats = await listCategories(db, ctx);
   if (filter.categoryId === "none") where.push(isNull(items.categoryId));
@@ -232,6 +239,8 @@ export async function listItems(db: Db, ctx: TenantContext, filter: ItemFilter =
       costSource: item.costSource,
       manualCostCents: item.manualCostCents,
       notes: item.notes,
+      manufacturer: item.manufacturer,
+      modelNumber: item.modelNumber,
       links,
       priced: priceItem({
         costSource: item.costSource,

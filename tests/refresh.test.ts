@@ -116,7 +116,7 @@ describe("price refresh", () => {
     const owner = await newCompany();
     await setupStores(owner);
     const a = await createItem(d, owner, item());
-    const b = await createItem(d, owner, item({ name: "OSB", links: { homedepot: "https://www.homedepot.com/p/202106230" } }));
+    const b = await createItem(d, owner, item({ name: "OSB", manufacturer: "My brand", links: { homedepot: "https://www.homedepot.com/p/202106230" } }));
     const plan = await planRefresh(d, owner, "all");
     expect(plan.lookupCount).toBe(4);
     const jobId = await startRefresh(d, owner, apify, "all");
@@ -126,8 +126,8 @@ describe("price refresh", () => {
     expect((hdInput.itemIds as string[]).sort()).toEqual(["202106230", "312528776"]);
 
     apify.finish("home-depot", [
-      { item_id: "312528776", price: 3.89, in_stock: true, store_number: "3885", store_sku: "161640" },
-      { item_id: "202106230", price: "12.48", store_number: "3885" },
+      { item_id: "312528776", price: 3.89, in_stock: true, store_number: "3885", store_sku: "161640", brand: "Pine Co", model: "PS-24" },
+      { item_id: "202106230", price: "12.48", store_number: "3885", brand: "LP", model: "OSB716" },
     ]);
     apify.finish("lowes", [{ recordType: "NOTE" }, { recordType: "PRODUCT", productId: "1000525943", price: 3.75, storeId: "0527", itemNumber: "6005" }]);
     apify.finish("menards", []); // not found at the store
@@ -141,6 +141,10 @@ describe("price refresh", () => {
     // Store item numbers come in with the prices when the service sends them.
     expect(Object.fromEntries(stud.links.map((l) => [l.retailer, l.sku]))).toEqual({ homedepot: "161640", lowes: "6005", menards: null });
     expect((await getItem(d, owner, b)).links[0].sku).toBeNull();
+    // Manufacturer and model fill in only where the item has none.
+    expect(stud).toMatchObject({ manufacturer: "Pine Co", modelNumber: "PS-24" });
+    expect(await getItem(d, owner, b)).toMatchObject({ manufacturer: "My brand", modelNumber: "OSB716" });
+    expect((await listItems(d, owner, { search: "osb716" })).map((i) => i.id)).toEqual([b]);
   });
 
   it("splits a big store refresh into runs that read at the same time", async () => {
@@ -254,10 +258,10 @@ describe("spreadsheet import and export", () => {
     await importCsv(d, owner, "name,labor_hours\n2x4 stud,0.25\n");
     const hourly = (await listItems(d, owner)).find((i) => i.name === "2x4 stud")!;
     expect(hourly).toMatchObject({ laborCents: 0, laborHoursX10000: 2500 });
-    expect(await exportCsv(d, owner)).toMatch(/2x4 stud,ea,Lumber,,25,,,0\.25,/);
+    expect(await exportCsv(d, owner)).toMatch(/2x4 stud,ea,,,Lumber,,25,,,0\.25,/);
     const out = await exportCsv(d, owner);
-    expect(out.split("\r\n")[0]).toMatch(/^name,unit,category/);
-    expect(out).toContain('"Drywall, 1/2 in",sheet,Drywall,,30');
+    expect(out.split("\r\n")[0]).toMatch(/^name,unit,manufacturer,model_number,category/);
+    expect(out).toContain('"Drywall, 1/2 in",sheet,,,Drywall,,30');
     const other = await newCompany();
     expect((await exportCsv(d, other)).trim().split("\r\n")).toHaveLength(1);
   });

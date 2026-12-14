@@ -28,6 +28,8 @@ export default async function ItemManagerPage() {
       labor: i.laborHoursX10000 !== null ? hoursInput(i.laborHoursX10000) : i.laborCents ? d(i.laborCents) : "",
       laborType: i.laborHoursX10000 === null && i.laborCents ? "dollars" : "hours",
       notes: i.notes ?? "",
+      manufacturer: i.manufacturer ?? "",
+      modelNumber: i.modelNumber ?? "",
       homedepot: link("homedepot"),
       lowes: link("lowes"),
       menards: link("menards"),

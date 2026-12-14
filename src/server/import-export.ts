@@ -13,7 +13,7 @@ import { formatQty, parseDollars, parseHours, parsePackQty, parsePercent } from 
 // Spreadsheet import and export of the pricing database.
 
 export const EXPORT_HEADERS = [
-  "name", "unit", "category", "subcategory", "category_markup_pct", "markup_override_pct", "labor", "labor_hours", "cost_source", "manual_cost",
+  "name", "unit", "manufacturer", "model_number", "category", "subcategory", "category_markup_pct", "markup_override_pct", "labor", "labor_hours", "cost_source", "manual_cost",
   "homedepot_url", "lowes_url", "menards_url", "homedepot_per_package", "lowes_per_package", "menards_per_package", "homedepot_sku", "lowes_sku", "menards_sku", "homedepot_price", "lowes_price", "menards_price", "cost", "sell", "total", "notes",
 ];
 
@@ -32,7 +32,7 @@ export async function exportCsv(db: Db, ctx: TenantContext): Promise<string> {
   for (const i of list) {
     const link = (r: Retailer) => i.links.find((l) => l.retailer === r);
     rows.push([
-      i.name, i.unit, ...catCols(i.categoryId), pct(i.categoryMarkupBp), pct(i.markupBpOverride), i.laborHoursX10000 === null ? dollars(i.laborCents) : "", i.laborHoursX10000 === null ? "" : hoursInput(i.laborHoursX10000), i.costSource, dollars(i.manualCostCents),
+      i.name, i.unit, i.manufacturer ?? "", i.modelNumber ?? "", ...catCols(i.categoryId), pct(i.categoryMarkupBp), pct(i.markupBpOverride), i.laborHoursX10000 === null ? dollars(i.laborCents) : "", i.laborHoursX10000 === null ? "" : hoursInput(i.laborHoursX10000), i.costSource, dollars(i.manualCostCents),
       link("homedepot")?.url ?? "", link("lowes")?.url ?? "", link("menards")?.url ?? "",
       formatQty(link("homedepot")?.packQtyX1000), formatQty(link("lowes")?.packQtyX1000), formatQty(link("menards")?.packQtyX1000),
       link("homedepot")?.sku ?? "", link("lowes")?.sku ?? "", link("menards")?.sku ?? "",
@@ -59,6 +59,8 @@ const ALIASES: Record<string, string[]> = {
   lowes: ["lowesurl", "lowes", "loweslink"],
   menards: ["menardsurl", "menards", "menardslink"],
   notes: ["notes", "note", "comments"],
+  manufacturer: ["manufacturer", "brand", "make", "mfr", "mfg", "brandname"],
+  modelNumber: ["modelnumber", "model", "modelno", "mfrmodel", "mfrpartnumber"],
   pack_homedepot: ["homedepotperpackage", "homedepotpack", "hdperpackage", "hdpack", "homedepotpackqty"],
   pack_lowes: ["lowesperpackage", "lowespack", "lowespackqty"],
   pack_menards: ["menardsperpackage", "menardspack", "menardspackqty"],
@@ -145,6 +147,8 @@ export async function importCsv(db: Db, ctx: TenantContext, text: string): Promi
         costSource,
         manualCostCents: parseDollars(get(r, "manualCost")),
         notes: get(r, "notes"),
+        manufacturer: get(r, "manufacturer"),
+        modelNumber: get(r, "modelNumber"),
         links,
         packs,
         skus: Object.fromEntries(RETAILERS.map((rt) => [rt, get(r, `sku_${rt}`)])),
@@ -163,6 +167,8 @@ export async function importCsv(db: Db, ctx: TenantContext, text: string): Promi
           costSource: has("costSource") ? input.costSource : old.costSource,
           manualCostCents: has("manualCost") ? input.manualCostCents : old.manualCostCents,
           notes: has("notes") ? input.notes : old.notes ?? "",
+          manufacturer: has("manufacturer") ? input.manufacturer : undefined,
+          modelNumber: has("modelNumber") ? input.modelNumber : undefined,
           links: Object.fromEntries(RETAILERS.map((rt) => [rt, has(rt) ? links[rt] : old.links.find((l) => l.retailer === rt)?.url ?? ""])),
           packs: Object.fromEntries(RETAILERS.map((rt) => [rt, has(`pack_${rt}`) ? packs[rt] ?? null : old.links.find((l) => l.retailer === rt)?.packQtyX1000 ?? null])),
           skus: Object.fromEntries(RETAILERS.map((rt) => [rt, has(`sku_${rt}`) ? get(r, `sku_${rt}`) : old.links.find((l) => l.retailer === rt)?.sku ?? ""])),

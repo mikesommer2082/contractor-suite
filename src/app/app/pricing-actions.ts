@@ -62,6 +62,8 @@ function itemInput(form: FormData): ItemInput {
     costSource: field(form, "costSource"),
     manualCostCents: money(form, "manualCost", "Manual cost"),
     notes: field(form, "notes"),
+    manufacturer: form.has("manufacturer") ? field(form, "manufacturer") : undefined,
+    modelNumber: form.has("modelNumber") ? field(form, "modelNumber") : undefined,
     links: Object.fromEntries(RETAILERS.map((r) => [r, field(form, `link_${r}`)])) as Record<Retailer, string>,
     packs: Object.fromEntries(RETAILERS.map((r) => [r, packQty(form, `pack_${r}`, RETAILER_LABEL[r])])),
     skus: Object.fromEntries(RETAILERS.map((r) => [r, field(form, `sku_${r}`)])),
@@ -216,7 +218,7 @@ export type ManagerRow = {
   key: string;
   id: number | null;
   name: string; unit: string; categoryId: string; costSource: string; manualCost: string; markupOverride: string;
-  labor: string; laborType: string; notes: string; homedepot: string; lowes: string; menards: string;
+  labor: string; laborType: string; notes: string; manufacturer: string; modelNumber: string; homedepot: string; lowes: string; menards: string;
   pack_homedepot: string; pack_lowes: string; pack_menards: string;
   sku_homedepot: string; sku_lowes: string; sku_menards: string;
 };

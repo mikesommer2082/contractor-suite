@@ -49,6 +49,8 @@ export default async function ItemsPage({ searchParams }: { searchParams: Promis
           laborCents: i.priced.laborCents,
           laborHoursX10000: i.priced.laborHoursX10000,
           totalCents: i.priced.totalCents,
+          manufacturer: i.manufacturer,
+          modelNumber: i.modelNumber,
           links: i.links.map((l) => ({ retailer: l.retailer, priceCents: l.priceCents, unitPriceCents: l.unitPriceCents, packQtyX1000: l.packQtyX1000, sku: l.sku, pricedAt: l.pricedAt ? l.pricedAt.toISOString() : null, lastError: l.lastError, url: l.url })),
         }))}
         categories={cats.map((c) => ({ id: c.id, name: c.label }))}

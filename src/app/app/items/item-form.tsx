@@ -20,6 +20,8 @@ export type ItemFormData = {
   costSource: string;
   manualCost: string;
   notes: string;
+  manufacturer: string;
+  modelNumber: string;
   links: Record<Retailer, string>;
   // Units per store package ("" = 1).
   packs: Record<Retailer, string>;
@@ -48,6 +50,16 @@ export function ItemForm({ item, categories, canEdit }: { item: ItemFormData; ca
           <div>
             <label htmlFor="unit">Unit</label>
             <input id="unit" name="unit" placeholder="ea, sheet, ft, box…" defaultValue={v("unit", item.unit)} disabled={!canEdit} />
+          </div>
+        </div>
+        <div className="grid2">
+          <div>
+            <label htmlFor="manufacturer">Manufacturer</label>
+            <input id="manufacturer" name="manufacturer" placeholder="Filled in by a price refresh if left blank" defaultValue={v("manufacturer", item.manufacturer)} disabled={!canEdit} />
+          </div>
+          <div>
+            <label htmlFor="modelNumber">Model number</label>
+            <input id="modelNumber" name="modelNumber" placeholder="Filled in by a price refresh if left blank" defaultValue={v("modelNumber", item.modelNumber)} disabled={!canEdit} />
           </div>
         </div>
         <div className="grid2">

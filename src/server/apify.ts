@@ -55,7 +55,7 @@ export function realApify(token = process.env.APIFY_TOKEN ?? ""): ApifyApi {
 
 // ---- Per-retailer actors: what to send and how to read the results ----
 
-export type PriceRow = { productId: string; priceCents: number | null; regularPriceCents: number | null; inStock: boolean | null; storeNumber: string | null; sku?: string | null };
+export type PriceRow = { productId: string; priceCents: number | null; regularPriceCents: number | null; inStock: boolean | null; storeNumber: string | null; sku?: string | null; manufacturer?: string | null; modelNumber?: string | null };
 
 // The store's own item number, from whichever field the actor uses for it.
 // (Field names vary by actor; unknown ones are simply left blank.)
@@ -63,6 +63,16 @@ function sku(r: Record<string, unknown>, ...keys: string[]): string | null {
   for (const k of keys) {
     const v = str(r[k]);
     if (v && /^[A-Za-z0-9-]{1,40}$/.test(v.trim())) return v.trim();
+  }
+  return null;
+}
+
+// Brand or model text from the first field that has one.
+function text(r: Record<string, unknown>, max: number, ...keys: string[]): string | null {
+  for (const k of keys) {
+    const v = r[k];
+    const t = typeof v === "string" ? v : typeof v === "number" ? String(v) : v && typeof v === "object" && typeof (v as { name?: unknown }).name === "string" ? (v as { name: string }).name : null;
+    if (t && t.trim()) return t.trim().slice(0, max);
   }
   return null;
 }
@@ -139,6 +149,7 @@ export const ACTORS: Record<Retailer, ActorSpec> = {
       return {
         productId: id, priceCents: cents(r.price), regularPriceCents: cents(r.was_price), inStock: bool(r.in_stock), storeNumber: str(r.store_number),
         sku: sku(r, "store_sku", "store_sku_number", "storeSku", "storeSkuNumber", "sku", "item_number"),
+        manufacturer: text(r, 100, "brand", "brand_name", "manufacturer"), modelNumber: text(r, 60, "model", "model_number", "modelNumber"),
       };
     },
     estimateMicros: (n) => 10_000 + 3_000 * n,
@@ -159,6 +170,7 @@ export const ACTORS: Record<Retailer, ActorSpec> = {
       return {
         productId: id, priceCents: cents(r.price), regularPriceCents: cents(r.regularPrice), inStock: bool(r.inStock), storeNumber: str(r.storeId),
         sku: sku(r, "itemNumber", "item_number", "itemNo", "sku"),
+        manufacturer: text(r, 100, "brand", "manufacturer", "brandName"), modelNumber: text(r, 60, "modelNumber", "model", "model_number"),
       };
     },
     estimateMicros: (n) => 200_000 + 4_500 * n,
@@ -179,6 +191,7 @@ export const ACTORS: Record<Retailer, ActorSpec> = {
       return {
         productId: id, priceCents: cents(r.price), regularPriceCents: cents(r.regularPrice), inStock: bool(r.inStock), storeNumber: str(r.storeId),
         sku: sku(r, "sku", "skuNumber", "menardsSku", "itemNumber", "item_number"),
+        manufacturer: text(r, 100, "brand", "manufacturer", "brandName"), modelNumber: text(r, 60, "modelNumber", "model", "model_number"),
       };
     },
     estimateMicros: (n) => 50 + 4_000 * n,

@@ -221,6 +221,13 @@ export async function collectRun(db: Db, apify: ApifyApi, runRowId: number): Pro
               ...(r.sku ? { sku: r.sku } : {}),
             })
             .where(and(eq(itemStoreLinks.itemId, l.itemId), eq(itemStoreLinks.retailer, run.retailer), eq(itemStoreLinks.companyId, run.companyId), eq(itemStoreLinks.productId, l.productId)));
+          // Brand and model fill in only where the item has none, so typed values are kept.
+          if (r.manufacturer) {
+            await db.update(items).set({ manufacturer: r.manufacturer }).where(and(eq(items.id, l.itemId), eq(items.companyId, run.companyId), isNull(items.manufacturer)));
+          }
+          if (r.modelNumber) {
+            await db.update(items).set({ modelNumber: r.modelNumber }).where(and(eq(items.id, l.itemId), eq(items.companyId, run.companyId), isNull(items.modelNumber)));
+          }
         }
       } else {
         await db.update(lookups).set({ status: "failed", error: "No price found at this store", completedAt: now }).where(eq(lookups.id, l.id));

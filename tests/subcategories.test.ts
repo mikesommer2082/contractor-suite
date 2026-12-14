@@ -39,7 +39,7 @@ describe("sub-categories", () => {
     await createCategory(d, ctx, { name: "Studs", markupBp: 0, parentId: hardware });
 
     const csv = await exportCsv(d, ctx);
-    expect(csv).toContain("2x4,ea,Lumber,Studs,40");
+    expect(csv).toContain("2x4,ea,,,Lumber,Studs,40");
     // Deleting a sub-category moves its items up to the main category.
     await deleteCategory(d, ctx, studs);
     expect((await listItems(d, ctx)).find((i) => i.name === "2x4")?.categoryName).toBe("Lumber");

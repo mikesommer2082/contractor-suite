@@ -12,6 +12,8 @@ type Row = {
   id: number;
   name: string;
   unit: string;
+  manufacturer: string | null;
+  modelNumber: string | null;
   categoryName: string | null;
   costCents: number | null;
   costFrom: string | null;
@@ -153,7 +155,7 @@ export function ItemsTable({ items, categories, canEdit, filtered }: { items: Ro
                 ) : null}
                 <td>
                   <Link href={`/app/items/${i.id}`}>{i.name}</Link>
-                  <div className="note">{i.unit}</div>
+                  <div className="note">{[i.unit, i.manufacturer, i.modelNumber ? `Model ${i.modelNumber}` : null].filter(Boolean).join(" · ")}</div>
                 </td>
                 {STORES.map((s) => {
                   const l = i.links.find((x) => x.retailer === s);

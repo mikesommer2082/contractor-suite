@@ -94,3 +94,27 @@ describe("store SKUs", () => {
     expect(Object.fromEntries(it1.links.map((l) => [l.retailer, l.sku]))).toEqual({ homedepot: "1001234", lowes: "77881" });
   });
 });
+
+describe("manufacturer and model", () => {
+  it("saves, keeps, exports and imports them", async () => {
+    const d = await db();
+    const ctx = await newCompany("Brand Co");
+    const base: ItemInput = {
+      name: "Drill", unit: "ea", categoryId: null, markupBpOverride: null, laborCents: 0, costSource: "manual", manualCostCents: 9900, notes: "",
+      links: {}, manufacturer: " DEWALT ", modelNumber: "Model # DCD794D1",
+    };
+    const id = await createItem(d, ctx, base);
+    let [it1] = await listItems(d, ctx, { ids: [id] });
+    expect(it1).toMatchObject({ manufacturer: "DEWALT", modelNumber: "DCD794D1" });
+    await updateItem(d, ctx, id, { ...base, manufacturer: undefined, modelNumber: undefined, notes: "x" });
+    [it1] = await listItems(d, ctx, { ids: [id] });
+    expect(it1).toMatchObject({ manufacturer: "DEWALT", modelNumber: "DCD794D1" });
+    expect((await listItems(d, ctx, { search: "dewalt" })).length).toBe(1);
+    const [head, row] = (await exportCsv(d, ctx)).trim().split(/\r?\n/);
+    const cols = head.split(",");
+    expect(row.split(",")[cols.indexOf("model_number")]).toBe("DCD794D1");
+    await importCsv(d, ctx, `name,brand\nDrill,Milwaukee\n`);
+    [it1] = await listItems(d, ctx, { ids: [id] });
+    expect(it1).toMatchObject({ manufacturer: "Milwaukee", modelNumber: "DCD794D1" });
+  });
+});
