@@ -8,10 +8,12 @@ import { formatCents, formatHours, formatPercentBp, parseDollars, parseHours, pa
 import { ESTIMATE_STATUSES, type LineKind } from "@/db/schema";
 import type { EstimateInput, LineInput } from "@/server/estimates";
 import { ConfirmButton } from "@/components/confirm-button";
+import { itemIdentity, searchItems, type SearchField, type SortField } from "@/lib/item-search";
+import { ItemSearchOptions, useItemSearchPrefs } from "@/components/item-search-options";
 import { newInvoiceAction } from "../../invoice-actions";
 
 type CustomerOpt = { id: number; name: string; phone: string; address: string };
-type ItemOpt = { id: number; name: string; unit: string; categoryName: string | null; skus?: string; sellCents: number | null; costCents: number | null; laborCents: number; laborHoursX10000: number | null };
+type ItemOpt = { id: number; name: string; unit: string; categoryName: string | null; skus?: string; manufacturer?: string | null; modelNumber?: string | null; sellCents: number | null; costCents: number | null; laborCents: number; laborHoursX10000: number | null };
 type SavedLine = Omit<LineInput, "unit"> & { unit: string };
 export type AssemblyOpt = {
   id: number; name: string; unit: string;
@@ -74,15 +76,15 @@ function toInput(l: EditLine, i: number): LineInput {
   };
 }
 
-function matches(items: ItemOpt[], text: string) {
-  const words = text.toLowerCase().split(/\s+/).filter(Boolean);
-  if (!words.length) return [];
-  return items.filter((it) => { const n = `${it.name} ${it.categoryName ?? ""} ${it.skus ?? ""}`.toLowerCase(); return words.every((w) => n.includes(w)); }).slice(0, 8);
+function matches(items: ItemOpt[], text: string, field: SearchField, sort: SortField) {
+  if (!text.trim()) return [];
+  return searchItems(items, text, field, sort).slice(0, 12);
 }
 
-function matchAssemblies(list: AssemblyOpt[], text: string) {
+// Assemblies only match by name, so they show when searching everything or names.
+function matchAssemblies(list: AssemblyOpt[], text: string, field: SearchField) {
   const words = text.toLowerCase().split(/\s+/).filter(Boolean);
-  if (!words.length) return [];
+  if (!words.length || (field !== "all" && field !== "name")) return [];
   return list.filter((a) => words.every((w) => a.name.toLowerCase().includes(w))).slice(0, 5);
 }
 
@@ -115,10 +117,11 @@ export function EstimateEditor({ canEdit, estimate, customers: initialCustomers,
 
   const itemById = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
   const asmById = useMemo(() => new Map(assemblies.map((a) => [a.id, a])), [assemblies]);
+  const prefs = useItemSearchPrefs();
   // Search results: matching assemblies first, then items.
   const found = useMemo<({ type: "assembly"; a: AssemblyOpt } | { type: "item"; it: ItemOpt })[]>(
-    () => [...matchAssemblies(assemblies, search).map((a) => ({ type: "assembly" as const, a })), ...matches(items, search).map((it) => ({ type: "item" as const, it }))],
-    [assemblies, items, search],
+    () => [...matchAssemblies(assemblies, search, prefs.field).map((a) => ({ type: "assembly" as const, a })), ...matches(items, search, prefs.field, prefs.sort).map((it) => ({ type: "item" as const, it }))],
+    [assemblies, items, search, prefs.field, prefs.sort],
   );
   const pick = (f: (typeof found)[number]) => (f.type === "assembly" ? addAssembly(f.a) : addItem(f.it));
 
@@ -466,6 +469,7 @@ export function EstimateEditor({ canEdit, estimate, customers: initialCustomers,
                 }}
                 style={{ flex: "1 1 260px", width: "auto" }}
               />
+              <ItemSearchOptions {...prefs} idPrefix="item-search" />
               <button type="button" className="btn small secondary" onClick={() => addCustom()}>+ Custom line</button>
               <button type="button" className="btn small secondary" onClick={addSection}>+ Section heading</button>
             </div>
@@ -520,7 +524,7 @@ export function EstimateEditor({ canEdit, estimate, customers: initialCustomers,
                       </>
                     ) : (
                       <>
-                        <span>{f.it.name} <span className="note">{f.it.categoryName ?? ""} · {f.it.unit}</span></span>
+                        <span>{f.it.name} <span className="note">{f.it.categoryName ?? ""} · {f.it.unit}</span>{itemIdentity(f.it) ? <div className="note" style={{ fontSize: ".78rem" }}>{itemIdentity(f.it)}</div> : null}</span>
                         <span>{formatCents(f.it.sellCents)}{f.it.laborHoursX10000 !== null ? ` + ${formatHours(f.it.laborHoursX10000)}` : f.it.laborCents ? ` + ${formatCents(f.it.laborCents)}` : ""}</span>
                       </>
                     )}

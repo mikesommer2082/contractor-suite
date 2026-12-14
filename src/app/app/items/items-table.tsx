@@ -35,7 +35,7 @@ function ago(iso: string | null) {
   return days <= 0 ? "today" : days === 1 ? "1 day ago" : `${days} days ago`;
 }
 
-export function ItemsTable({ items, categories, canEdit, filtered }: { items: Row[]; categories: { id: number; name: string }[]; canEdit: boolean; filtered: boolean }) {
+export function ItemsTable({ items, categories, canEdit, filtered, grouped = true }: { items: Row[]; categories: { id: number; name: string }[]; canEdit: boolean; filtered: boolean; grouped?: boolean }) {
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [plan, setPlan] = useState<{ ids: number[] | "all"; plan: RefreshPlan } | null>(null);
   const [message, setMessage] = useState<{ error?: string; ok?: string } | null>(null);
@@ -143,7 +143,7 @@ export function ItemsTable({ items, categories, canEdit, filtered }: { items: Ro
           <tbody>
             {items.map((i, idx) => {
               // A heading row each time the category changes (items arrive in category order).
-              const heading = idx === 0 || items[idx - 1].categoryName !== i.categoryName ? (
+              const heading = grouped && (idx === 0 || items[idx - 1].categoryName !== i.categoryName) ? (
                 <tr key={`h-${i.id}`} style={{ background: "var(--soft)" }}>
                   <td colSpan={canEdit ? 10 : 9} style={{ fontWeight: 700, padding: "6px 8px" }}>{i.categoryName ?? "No category"}</td>
                 </tr>
@@ -155,7 +155,7 @@ export function ItemsTable({ items, categories, canEdit, filtered }: { items: Ro
                 ) : null}
                 <td>
                   <Link href={`/app/items/${i.id}`}>{i.name}</Link>
-                  <div className="note">{[i.unit, i.manufacturer, i.modelNumber ? `Model ${i.modelNumber}` : null].filter(Boolean).join(" · ")}</div>
+                  <div className="note">{[i.unit, grouped ? null : i.categoryName, i.manufacturer, i.modelNumber ? `Model ${i.modelNumber}` : null].filter(Boolean).join(" · ")}</div>
                 </td>
                 {STORES.map((s) => {
                   const l = i.links.find((x) => x.retailer === s);

@@ -6,13 +6,20 @@ import { listCategories } from "@/server/categories";
 import { can } from "@/server/permissions";
 import { ItemsTable } from "./items-table";
 import { PricingViews } from "@/components/pricing-views";
+import { asSearchField, asSortField, matchesSearch, sortItems, SEARCH_FIELDS, SEARCH_FIELD_LABEL, SORT_FIELDS, SORT_FIELD_LABEL } from "@/lib/item-search";
 
-export default async function ItemsPage({ searchParams }: { searchParams: Promise<{ q?: string; cat?: string }> }) {
+export default async function ItemsPage({ searchParams }: { searchParams: Promise<{ q?: string; cat?: string; in?: string; sort?: string }> }) {
   const { ctx } = await requireContext();
-  const { q = "", cat = "" } = await searchParams;
+  const { q = "", cat = "", in: inRaw = "", sort: sortRaw = "" } = await searchParams;
+  const field = asSearchField(inRaw);
+  // Blank sort = grouped by category (the usual price list).
+  const sort = sortRaw ? asSortField(sortRaw) : null;
   const db = await getDb();
   const categoryId = cat === "none" ? "none" : cat ? Number(cat) : undefined;
-  const [list, cats] = await Promise.all([listItems(db, ctx, { search: q, categoryId }), listCategories(db, ctx)]);
+  const [all, cats] = await Promise.all([listItems(db, ctx, { categoryId }), listCategories(db, ctx)]);
+  const searchable = (i: (typeof all)[number]) => ({ ...i, skus: [...i.links.map((l) => l.sku), ...i.links.map((l) => l.productId)].filter(Boolean).join(" ") });
+  const matched = all.filter((i) => matchesSearch(searchable(i), q, field));
+  const list = sort ? sortItems(matched.map(searchable), sort) : matched;
   const edit = can(ctx.role, "data.edit");
   return (
     <>
@@ -28,11 +35,18 @@ export default async function ItemsPage({ searchParams }: { searchParams: Promis
         </div>
       </div>
       <form className="card row" method="get" style={{ padding: 12 }}>
-        <input name="q" defaultValue={q} placeholder="Search by name or SKU" style={{ flex: "2 1 200px", width: "auto" }} />
+        <input name="q" defaultValue={q} placeholder="Search items" style={{ flex: "2 1 200px", width: "auto" }} />
+        <select name="in" defaultValue={field} style={{ flex: "0 1 150px", width: "auto" }} aria-label="Search in">
+          {SEARCH_FIELDS.map((f) => <option key={f} value={f}>Search in: {SEARCH_FIELD_LABEL[f]}</option>)}
+        </select>
         <select name="cat" defaultValue={cat} style={{ flex: "1 1 160px", width: "auto" }} aria-label="Category">
           <option value="">All categories</option>
           {cats.map((c) => <option key={c.id} value={c.id}>{c.depth ? "\u00a0\u00a0\u00a0" : ""}{c.depth ? c.name : c.label}</option>)}
           <option value="none">No category</option>
+        </select>
+        <select name="sort" defaultValue={sort ?? ""} style={{ flex: "0 1 170px", width: "auto" }} aria-label="Sort by">
+          <option value="">Sort by: Category</option>
+          {SORT_FIELDS.map((f) => <option key={f} value={f}>Sort by: {SORT_FIELD_LABEL[f]}</option>)}
         </select>
         <button className="btn secondary" type="submit">Filter</button>
       </form>
@@ -56,6 +70,7 @@ export default async function ItemsPage({ searchParams }: { searchParams: Promis
         categories={cats.map((c) => ({ id: c.id, name: c.label }))}
         canEdit={edit}
         filtered={Boolean(q || cat)}
+        grouped={!sort}
       />
     </>
   );

@@ -9,8 +9,10 @@ import { estimateTotals, formatQty, lineTotals, parseQty } from "@/lib/estimate"
 import { formatCents, formatHours, formatPercentBp, hoursInput, parseDollars, parseHours } from "@/lib/money";
 import type { LineKind } from "@/db/schema";
 import type { LineInput } from "@/server/estimates";
+import { itemIdentity, searchItems } from "@/lib/item-search";
+import { ItemSearchOptions, useItemSearchPrefs } from "@/components/item-search-options";
 
-export type ItemOpt = { id: number; name: string; unit: string; categoryName: string | null; skus?: string; sellCents: number | null; costCents: number | null; laborCents: number; laborHoursX10000: number | null };
+export type ItemOpt = { id: number; name: string; unit: string; categoryName: string | null; skus?: string; manufacturer?: string | null; modelNumber?: string | null; sellCents: number | null; costCents: number | null; laborCents: number; laborHoursX10000: number | null };
 export type AssemblyOpt = {
   id: number; name: string; unit: string;
   materialCents: number; costCents: number; laborCents: number; laborHoursX10000: number | null;
@@ -86,16 +88,17 @@ export function LinesEditor({ id, lines, setLines, items, setItems, assemblies, 
 
   const itemById = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
   const asmById = useMemo(() => new Map(assemblies.map((a) => [a.id, a])), [assemblies]);
+  const prefs = useItemSearchPrefs();
   const found = useMemo(() => {
     const words = search.toLowerCase().split(/\s+/).filter(Boolean);
     if (!words.length) return [];
-    const asms = assemblies.filter((a) => words.every((w) => a.name.toLowerCase().includes(w))).slice(0, 5).map((a) => ({ type: "assembly" as const, a }));
-    const its = items
-      .filter((it) => { const n = `${it.name} ${it.categoryName ?? ""} ${it.skus ?? ""}`.toLowerCase(); return words.every((w) => n.includes(w)); })
-      .slice(0, 8)
-      .map((it) => ({ type: "item" as const, it }));
+    // Assemblies only match by name, so they show when searching everything or names.
+    const asms = prefs.field === "all" || prefs.field === "name"
+      ? assemblies.filter((a) => words.every((w) => a.name.toLowerCase().includes(w))).slice(0, 5).map((a) => ({ type: "assembly" as const, a }))
+      : [];
+    const its = searchItems(items, search, prefs.field, prefs.sort).slice(0, 12).map((it) => ({ type: "item" as const, it }));
     return [...asms, ...its];
-  }, [assemblies, items, search]);
+  }, [assemblies, items, search, prefs.field, prefs.sort]);
 
   const math = lines.map(mathLine);
   const totals = estimateTotals(math, 0, rateCents);
@@ -268,6 +271,7 @@ export function LinesEditor({ id, lines, setLines, items, setItems, assemblies, 
               }}
               style={{ flex: "1 1 260px", width: "auto" }}
             />
+            <ItemSearchOptions {...prefs} idPrefix={id} />
             <button type="button" className="btn small secondary" onClick={() => addCustom()}>+ Custom line</button>
             <button type="button" className="btn small secondary" onClick={addSection}>+ Section heading</button>
           </div>
@@ -317,7 +321,7 @@ export function LinesEditor({ id, lines, setLines, items, setItems, assemblies, 
                     </>
                   ) : (
                     <>
-                      <span>{f.it.name} <span className="note">{f.it.categoryName ?? ""} · {f.it.unit}</span></span>
+                      <span>{f.it.name} <span className="note">{f.it.categoryName ?? ""} · {f.it.unit}</span>{itemIdentity(f.it) ? <div className="note" style={{ fontSize: ".78rem" }}>{itemIdentity(f.it)}</div> : null}</span>
                       <span>{formatCents(f.it.sellCents)}{f.it.laborHoursX10000 !== null ? ` + ${formatHours(f.it.laborHoursX10000)}` : f.it.laborCents ? ` + ${formatCents(f.it.laborCents)}` : ""}</span>
                     </>
                   )}

@@ -9,6 +9,8 @@ import { parseQty } from "@/lib/estimate";
 import { priceAssembly } from "@/lib/assembly";
 import { ConfirmButton } from "@/components/confirm-button";
 import type { PickItem } from "./pick-item";
+import { itemIdentity, searchItems } from "@/lib/item-search";
+import { ItemSearchOptions, useItemSearchPrefs } from "@/components/item-search-options";
 
 type Props = {
   canEdit: boolean;
@@ -45,11 +47,8 @@ export function AssemblyEditor({ canEdit, items, assembly }: Props) {
   }, [rows]);
 
   const itemById = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
-  const found = useMemo(() => {
-    const words = search.toLowerCase().split(/\s+/).filter(Boolean);
-    if (!words.length) return [];
-    return items.filter((it) => { const n = `${it.name} ${it.categoryName ?? ""}`.toLowerCase(); return words.every((w) => n.includes(w)); }).slice(0, 8);
-  }, [items, search]);
+  const prefs = useItemSearchPrefs();
+  const found = useMemo(() => (search.trim() ? searchItems(items, search, prefs.field, prefs.sort).slice(0, 12) : []), [items, search, prefs.field, prefs.sort]);
 
   const safe = (f: () => number | null) => { try { return f() ?? 0; } catch { return 0; } };
   const extraLabor = laborType === "hours" ? { laborCents: 0, laborHoursX10000: safe(() => parseHours(labor)) || null } : { laborCents: safe(() => parseDollars(labor)), laborHoursX10000: null };
@@ -205,8 +204,10 @@ export function AssemblyEditor({ canEdit, items, assembly }: Props) {
         </div>
         {canEdit ? (
           <div style={{ padding: 12, borderTop: "1px solid var(--line)", position: "relative" }}>
+            <div className="row">
             <input
               id="a-search"
+              style={{ flex: "1 1 260px", width: "auto" }}
               placeholder="Type an item name and press Enter to add it"
               value={search}
               autoComplete="off"
@@ -218,6 +219,8 @@ export function AssemblyEditor({ canEdit, items, assembly }: Props) {
                 else if (e.key === "Enter") { e.preventDefault(); if (found[highlight]) addItem(found[highlight]); }
               }}
             />
+            <ItemSearchOptions {...prefs} idPrefix="a-search" />
+            </div>
             {search.trim() ? (
               <div className="card" role="listbox" style={{ position: "absolute", left: 12, right: 12, zIndex: 20, padding: 4, marginTop: 4, maxHeight: 360, overflowY: "auto", boxShadow: "0 6px 20px rgba(0,0,0,.12)" }}>
                 {found.length === 0 ? (
@@ -225,7 +228,7 @@ export function AssemblyEditor({ canEdit, items, assembly }: Props) {
                 ) : found.map((it, i) => (
                   <div key={it.id} role="option" aria-selected={i === highlight} onMouseDown={(e) => { e.preventDefault(); addItem(it); }} onMouseEnter={() => setHighlight(i)}
                     style={{ padding: "8px 10px", borderRadius: 6, cursor: "pointer", background: i === highlight ? "var(--brand-soft)" : undefined, display: "flex", justifyContent: "space-between", gap: 12 }}>
-                    <span>{it.name} <span className="note">{it.categoryName ?? ""} · {it.unit}</span></span>
+                    <span>{it.name} <span className="note">{it.categoryName ?? ""} · {it.unit}</span>{itemIdentity(it) ? <div className="note" style={{ fontSize: ".78rem" }}>{itemIdentity(it)}</div> : null}</span>
                     <span>{formatCents(it.sellCents)}</span>
                   </div>
                 ))}

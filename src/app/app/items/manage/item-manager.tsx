@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { saveManagerRowsAction, deleteItemsAction, type ManagerRow } from "../../pricing-actions";
 import { formatCents, formatPercentBp } from "@/lib/money";
+import { matchesSearch, sortItems, type Searchable } from "@/lib/item-search";
+import { ItemSearchOptions, useItemSearchPrefs } from "@/components/item-search-options";
 
 export type ManagerItem = Omit<ManagerRow, "key"> & { id: number; costCents: number | null; sellCents: number | null };
 type Row = ManagerRow & { costCents: number | null; sellCents: number | null; dirty: boolean; error?: string };
@@ -35,11 +37,21 @@ export function ItemManager({ items, categories, canEdit }: { items: ManagerItem
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok?: string; error?: string }>({});
 
+  const prefs = useItemSearchPrefs();
   const shown = useMemo(() => {
-    const words = filter.toLowerCase().split(/\s+/).filter(Boolean);
-    const catName = new Map(categories.map((c) => [String(c.id), c.name.toLowerCase()]));
-    return rows.filter((r) => r.dirty || words.every((w) => `${r.name} ${r.manufacturer} ${r.modelNumber} ${r.notes} ${r.sku_homedepot} ${r.sku_lowes} ${r.sku_menards} ${catName.get(r.categoryId) ?? ""}`.toLowerCase().includes(w)));
-  }, [rows, filter, categories]);
+    const catName = new Map(categories.map((c) => [String(c.id), c.name]));
+    const searchable = (r: Omit<ManagerRow, "key">): Searchable => ({
+      name: r.name, categoryName: `${catName.get(r.categoryId) ?? ""} ${r.notes}`, manufacturer: r.manufacturer, modelNumber: r.modelNumber,
+      skus: [r.sku_homedepot, r.sku_lowes, r.sku_menards].filter(Boolean).join(" "),
+    });
+    // Sort by the saved values, so a row doesn't jump while you type in it. New rows stay on top.
+    const saved = new Map(items.map((i) => [i.id, i]));
+    const keyed = rows
+      .filter((r) => r.dirty || matchesSearch(searchable(r), filter, prefs.field))
+      .map((r) => ({ r, ...searchable(r.id !== null && saved.has(r.id) ? saved.get(r.id)! : r) }));
+    const fresh = keyed.filter((k) => k.r.id === null).map((k) => k.r);
+    return [...fresh, ...sortItems(keyed.filter((k) => k.r.id !== null), prefs.sort).map((k) => k.r)];
+  }, [rows, filter, categories, items, prefs.field, prefs.sort]);
   const dirtyCount = rows.filter((r) => r.dirty).length;
 
   const set = (key: string, field: Field, value: string) =>
@@ -110,6 +122,7 @@ export function ItemManager({ items, categories, canEdit }: { items: ManagerItem
       <p className="note" style={{ marginTop: -6 }}>Edit any cell, then click Save changes. Changed rows are highlighted. &quot;Per pkg&quot; is how many units come in the store&apos;s package (blank = 1); the cost is the store price divided by it. Prices are refreshed from the price list page.</p>
       <div className="card row" style={{ padding: 12, position: "sticky", top: 0, zIndex: 3 }}>
         <input placeholder="Filter by name, category, manufacturer, model, notes or SKU" value={filter} onChange={(e) => setFilter(e.target.value)} style={{ flex: "1 1 220px", width: "auto" }} />
+        <ItemSearchOptions {...prefs} idPrefix="grid-search" />
         {canEdit ? (
           <>
             <button type="button" className="btn secondary" onClick={() => { setRows((rs) => [blank(), ...rs]); setFilter(""); }}>+ Add row</button>

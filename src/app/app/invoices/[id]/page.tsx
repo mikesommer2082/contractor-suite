@@ -51,7 +51,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
       }}
       customers={custs.map((c) => ({ id: c.id, name: c.name, phone: c.phone ?? "", cell: c.cellPhone ?? "", email: c.email ?? "", address: c.address ?? "" }))}
       items={items.map((i) => ({
-        id: i.id, name: i.name, unit: i.unit, categoryName: i.categoryName, skus: i.links.map((l) => l.sku).filter(Boolean).join(" "),
+        id: i.id, name: i.name, unit: i.unit, categoryName: i.categoryName, skus: i.links.map((l) => l.sku).filter(Boolean).join(" "), manufacturer: i.manufacturer, modelNumber: i.modelNumber,
         sellCents: i.priced.sellCents, costCents: i.priced.costCents, laborCents: i.priced.laborCents, laborHoursX10000: i.priced.laborHoursX10000,
       }))}
       assemblies={asms.map((a) => ({
