@@ -86,6 +86,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
           This month: <strong>{used}</strong> lookup{used === 1 ? "" : "s"} used of {PLAN.includedLookups} included
           {used > PLAN.includedLookups && b.enabled && !b.free ? <> · {money(overageCents(used))} in extra lookups so far</> : null}.
         </p>
+        <p className="note" style={{ margin: 0 }}>Company number: {ctx.companyId}</p>
       </div>
     </>
   );
