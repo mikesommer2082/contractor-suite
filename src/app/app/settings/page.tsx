@@ -15,7 +15,10 @@ export default async function SettingsPage() {
   const look = owner ? await getBranding(await getDb(), ctx) : null;
   return (
     <>
-      <h1>Settings</h1>
+      <div className="row" style={{ justifyContent: "space-between", marginBottom: 12 }}>
+        <h1 style={{ margin: 0 }}>Settings</h1>
+        {owner ? <a className="btn secondary" href="/app/billing">Billing and subscription</a> : null}
+      </div>
       {owner ? <CompanyForm name={user.companyName} /> : null}
       {look ? (
         <>

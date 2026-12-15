@@ -7,7 +7,7 @@ import { CategoryRow, NewCategoryForm } from "./category-forms";
 export default async function CategoriesPage() {
   const { ctx } = await requireContext();
   const cats = await listCategories(await getDb(), ctx);
-  const edit = can(ctx.role, "data.edit");
+  const edit = can(ctx, "data.edit");
   const mains = cats.filter((c) => c.depth === 0).map((c) => ({ id: c.id, name: c.name }));
   return (
     <>

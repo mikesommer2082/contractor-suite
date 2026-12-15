@@ -6,6 +6,8 @@ import { assertCan } from "./permissions";
 import { NotFoundError, UserError } from "./errors";
 import { ACTORS, FINISHED_BAD, FINISHED_OK, type ApifyApi, splitIntoRuns, isMemoryLimitError, SPLIT_RUN_MEMORY_MB } from "./apify";
 import { enabledStores } from "./stores";
+import { getBillingState, lookupLimitFor } from "./billing";
+import { DEFAULT_MONTHLY_LOOKUP_LIMIT, PLAN } from "@/lib/plans";
 
 // Price refresh: the Refresh button starts one Apify run per store and returns
 // right away. Results are collected when Apify calls our webhook, when someone
@@ -46,7 +48,7 @@ async function linksToRefresh(db: Db, ctx: TenantContext, itemIds: number[] | "a
 }
 
 export async function planRefresh(db: Db, ctx: TenantContext, itemIds: number[] | "all"): Promise<RefreshPlan> {
-  assertCan(ctx.role, "data.view");
+  assertCan(ctx, "data.view");
   const links = (await linksToRefresh(db, ctx, itemIds)).filter((l) => l.productId);
   const { stores } = await enabledStores(db, ctx);
   const on = new Set(stores.map((s) => s.retailer));
@@ -64,18 +66,23 @@ export async function planRefresh(db: Db, ctx: TenantContext, itemIds: number[] 
     estimateMicros: byRetailer.reduce((a, r) => a + r.estimateMicros, 0),
     skippedNoStore: links.filter((l) => !on.has(l.retailer)).length,
     monthUsed: await lookupsThisMonth(db, ctx.companyId),
-    monthLimit: settings?.monthlyLookupLimit ?? 2000,
+    // Trial accounts get a smaller allowance.
+    monthLimit: lookupLimitFor(await getBillingState(db, ctx.companyId), settings?.monthlyLookupLimit ?? DEFAULT_MONTHLY_LOOKUP_LIMIT),
   };
 }
 
 export async function startRefresh(db: Db, ctx: TenantContext, apify: ApifyApi, itemIds: number[] | "all", webhookUrl?: string): Promise<number> {
-  assertCan(ctx.role, "data.edit");
+  assertCan(ctx, "data.edit");
   const plan = await planRefresh(db, ctx, itemIds);
   if (plan.lookupCount === 0) {
     throw new UserError(plan.skippedNoStore ? "None of these items have links to a store you've turned on. Check Stores." : "None of these items have store links yet. Add a product link on the item first.");
   }
   if (plan.monthUsed + plan.lookupCount > plan.monthLimit) {
-    throw new UserError(`This refresh needs ${plan.lookupCount} lookups, but only ${Math.max(0, plan.monthLimit - plan.monthUsed)} are left of your ${plan.monthLimit} monthly limit. An owner can raise the limit in Stores.`);
+    const left = Math.max(0, plan.monthLimit - plan.monthUsed);
+    const where = (await getBillingState(db, ctx.companyId)).onTrial && plan.monthLimit === PLAN.trialLookups
+      ? `The free trial includes ${PLAN.trialLookups} lookups; subscribe under Billing for more.`
+      : "An owner can raise the limit in Stores.";
+    throw new UserError(`This refresh needs ${plan.lookupCount} lookups, but only ${left} are left of your ${plan.monthLimit} monthly limit. ${where}`);
   }
   const { stores, zip } = await enabledStores(db, ctx);
   const links = (await linksToRefresh(db, ctx, itemIds)).filter((l) => l.productId);
@@ -304,7 +311,7 @@ export type JobView = {
 
 // A job's progress; while it runs, nudges collection of runs not checked recently.
 export async function getJob(db: Db, ctx: TenantContext, jobId: number, apify?: ApifyApi): Promise<JobView> {
-  assertCan(ctx.role, "data.view");
+  assertCan(ctx, "data.view");
   const [job] = await db.select().from(refreshJobs).where(and(eq(refreshJobs.id, jobId), eq(refreshJobs.companyId, ctx.companyId)));
   if (!job) throw new NotFoundError("Refresh not found.");
   if (job.status === "running" && apify) {
@@ -332,6 +339,6 @@ export async function getJob(db: Db, ctx: TenantContext, jobId: number, apify?: 
 }
 
 export async function recentJobs(db: Db, ctx: TenantContext, limit = 10) {
-  assertCan(ctx.role, "data.view");
+  assertCan(ctx, "data.view");
   return db.select().from(refreshJobs).where(eq(refreshJobs.companyId, ctx.companyId)).orderBy(desc(refreshJobs.createdAt)).limit(limit);
 }

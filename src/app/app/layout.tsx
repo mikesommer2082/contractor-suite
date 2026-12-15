@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requireUser } from "@/server/session";
+import { getBilling, requireUser } from "@/server/session";
 import { logoutAction } from "@/app/(auth)/actions";
 import { can } from "@/server/permissions";
 import { getDb } from "@/db";
@@ -18,6 +18,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const user = await requireUser();
   const b = await getBranding(await getDb(), { userId: user.userId, companyId: user.companyId, role: user.role });
   const contact = [b.phone, b.email].filter(Boolean).join(" · ");
+  const billing = await getBilling(user.companyId);
+  const owner = can(user.role, "billing.manage");
+  const fix = owner ? <Link href="/app/billing">Go to Billing</Link> : <span>Ask an owner of your company to fix this under Billing.</span>;
   return (
     <div className="theme-root" style={themeStyle(b.theme)}>
       <header className="topbar">
@@ -44,6 +47,20 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <main className="page">
         {!user.emailVerified && can(user.role, "data.view") ? (
           <p className="banner">Please confirm your email address. <Link href="/app/settings">Resend the confirmation email</Link></p>
+        ) : null}
+        {billing.locked ? (
+          <p className="banner" role="alert" style={{ background: "var(--danger-soft)", borderColor: "var(--danger)" }}>
+            <strong>{billing.lockReason}</strong> {BRAND.name} is read-only until the subscription is active: you can still view and print everything. {fix}
+          </p>
+        ) : billing.enabled && !billing.free && billing.onTrial ? (
+          <p className="banner">
+            Free trial: {billing.trialDaysLeft} day{billing.trialDaysLeft === 1 ? "" : "s"} left.{" "}
+            {owner ? <Link href="/app/billing">Subscribe</Link> : null}
+          </p>
+        ) : billing.enabled && billing.pastDue && billing.graceEndsAt ? (
+          <p className="banner" role="alert">
+            Your last payment didn&apos;t go through. Update the card by {billing.graceEndsAt.toLocaleDateString("en-US", { month: "short", day: "numeric" })} to keep editing. {fix}
+          </p>
         ) : null}
         {children}
       </main>

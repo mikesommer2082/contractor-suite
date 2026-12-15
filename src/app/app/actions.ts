@@ -8,6 +8,19 @@ import { addMember, changeRole, removeMember, resendInvite } from "@/server/team
 import { renameCompany } from "@/server/company";
 import { changePassword, sendVerification } from "@/server/accounts";
 import { mailConfigured } from "@/server/mail";
+import { billingEnabled, syncSeats } from "@/server/billing";
+import { realBilling, stripeConfigured } from "@/server/stripe";
+
+// Keeps the subscription's extra-user count in step with the team. A failure here
+// doesn't undo the team change; the count is fixed again at the next Stripe update or renewal.
+async function updateSeats(companyId: number) {
+  if (!billingEnabled() || !stripeConfigured()) return;
+  try {
+    await syncSeats(await getDb(), realBilling(), companyId);
+  } catch (err) {
+    console.error("Seat sync failed", companyId, err);
+  }
+}
 
 const NO_MAIL = " Email isn't set up on the site yet, so the invite email was not sent.";
 
@@ -16,6 +29,7 @@ export async function addMemberAction(_: FormState, form: FormData): Promise<For
   const values = { name: field(form, "name"), email: field(form, "email"), role: field(form, "role") };
   try {
     const { emailed } = await addMember(await getDb(), ctx, values);
+    await updateSeats(ctx.companyId);
     revalidatePath("/app/team");
     return { ok: `Added ${values.name}.` + (emailed ? " We emailed them a link to set their password." : NO_MAIL) };
   } catch (err) {
@@ -38,6 +52,7 @@ export async function removeMemberAction(_: FormState, form: FormData): Promise<
   const { ctx } = await requireContext();
   try {
     await removeMember(await getDb(), ctx, Number(field(form, "userId")));
+    await updateSeats(ctx.companyId);
     revalidatePath("/app/team");
     return { ok: "Removed." };
   } catch (err) {

@@ -10,7 +10,7 @@ import { formatCents } from "@/lib/money";
 
 export default async function NewItemPage({ searchParams }: { searchParams: Promise<{ added?: string; cat?: string; unit?: string }> }) {
   const { ctx } = await requireContext();
-  if (!can(ctx.role, "data.edit")) redirect("/app/items");
+  if (!can(ctx, "data.edit")) redirect("/app/items");
   const sp = await searchParams;
   const db = await getDb();
   const cats = await listCategories(db, ctx);

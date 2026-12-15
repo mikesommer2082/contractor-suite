@@ -36,7 +36,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
   return (
     <InvoiceEditor
       key={invoice.id}
-      canEdit={can(ctx.role, "data.edit")}
+      canEdit={can(ctx, "data.edit")}
       invoice={{
         id: invoice.id, number: invoice.number, customerId: invoice.customerId, projectName: invoice.projectName ?? "", projectAddress: invoice.projectAddress ?? "",
         projectDetails: invoice.projectDetails ?? "", invoiceDate: invoice.invoiceDate, dueDate: invoice.dueDate ?? "", status: invoice.status,

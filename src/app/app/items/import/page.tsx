@@ -5,7 +5,7 @@ import { ImportForm } from "./import-form";
 
 export default async function ImportPage() {
   const { ctx } = await requireContext();
-  if (!can(ctx.role, "data.edit")) redirect("/app/items");
+  if (!can(ctx, "data.edit")) redirect("/app/items");
   return (
     <>
       <h1>Import items</h1>

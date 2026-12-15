@@ -43,5 +43,5 @@ export default async function ItemManagerPage() {
       sellCents: i.priced.sellCents,
     };
   });
-  return <ItemManager items={items} categories={cats.map((c) => ({ id: c.id, name: c.label, markupBp: c.markupBp }))} canEdit={can(ctx.role, "data.edit")} />;
+  return <ItemManager items={items} categories={cats.map((c) => ({ id: c.id, name: c.label, markupBp: c.markupBp }))} canEdit={can(ctx, "data.edit")} />;
 }

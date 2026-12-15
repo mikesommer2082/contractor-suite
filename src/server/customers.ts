@@ -26,33 +26,33 @@ function clean(input: CustomerInput) {
 }
 
 export async function createCustomer(db: Db, ctx: TenantContext, input: CustomerInput): Promise<number> {
-  assertCan(ctx.role, "data.edit");
+  assertCan(ctx, "data.edit");
   const [r] = await db.insert(customers).values({ companyId: ctx.companyId, ...clean(input) }).$returningId();
   return r.id;
 }
 
 export async function updateCustomer(db: Db, ctx: TenantContext, id: number, input: CustomerInput) {
-  assertCan(ctx.role, "data.edit");
+  assertCan(ctx, "data.edit");
   await getCustomer(db, ctx, id);
   await db.update(customers).set(clean(input)).where(and(eq(customers.id, id), eq(customers.companyId, ctx.companyId)));
 }
 
 export async function deleteCustomer(db: Db, ctx: TenantContext, id: number) {
-  assertCan(ctx.role, "data.edit");
+  assertCan(ctx, "data.edit");
   await getCustomer(db, ctx, id);
   // Their estimates stay, without a customer attached.
   await db.delete(customers).where(and(eq(customers.id, id), eq(customers.companyId, ctx.companyId)));
 }
 
 export async function getCustomer(db: Db, ctx: TenantContext, id: number) {
-  assertCan(ctx.role, "data.view");
+  assertCan(ctx, "data.view");
   const [c] = await db.select().from(customers).where(and(eq(customers.id, id), eq(customers.companyId, ctx.companyId)));
   if (!c) throw new NotFoundError("Customer not found.");
   return c;
 }
 
 export async function listCustomers(db: Db, ctx: TenantContext, search = "") {
-  assertCan(ctx.role, "data.view");
+  assertCan(ctx, "data.view");
   const q = search.trim();
   const where = q
     ? and(eq(customers.companyId, ctx.companyId), or(like(customers.name, `%${q}%`), like(customers.phone, `%${q}%`), like(customers.cellPhone, `%${q}%`), like(customers.email, `%${q}%`), like(customers.address, `%${q}%`)))
@@ -61,7 +61,7 @@ export async function listCustomers(db: Db, ctx: TenantContext, search = "") {
 }
 
 export async function customerEstimates(db: Db, ctx: TenantContext, customerId: number) {
-  assertCan(ctx.role, "data.view");
+  assertCan(ctx, "data.view");
   return db
     .select({ id: estimates.id, number: estimates.number, jobName: estimates.jobName, estimateDate: estimates.estimateDate, status: estimates.status })
     .from(estimates)
@@ -104,7 +104,7 @@ const CUSTOMER_ALIASES: Record<string, string[]> = {
 export type CustomerImportResult = { created: number; updated: number; skipped: number; errors: string[] };
 
 export async function importCustomersCsv(db: Db, ctx: TenantContext, text: string): Promise<CustomerImportResult> {
-  assertCan(ctx.role, "data.edit");
+  assertCan(ctx, "data.edit");
   const { parseCsv } = await import("@/lib/csv");
   if (text.length > 2_000_000) throw new UserError("That file is too big. Split it into files under 2 MB.");
   return importCustomerRows(db, ctx, parseCsv(text));
@@ -113,7 +113,7 @@ export async function importCustomersCsv(db: Db, ctx: TenantContext, text: strin
 // Rows from a CSV or Excel sheet. Report exports (QuickBooks) may have title lines above
 // the column names, so the header is the first row, within the first 15, that names a customer column.
 export async function importCustomerRows(db: Db, ctx: TenantContext, allRows: string[][]): Promise<CustomerImportResult> {
-  assertCan(ctx.role, "data.edit");
+  assertCan(ctx, "data.edit");
   const norm = (h: string) => h.toLowerCase().replace(/[^a-z0-9]/g, "");
   const nameCols = [...CUSTOMER_ALIASES.name, ...CUSTOMER_ALIASES.company, ...CUSTOMER_ALIASES.first, ...CUSTOMER_ALIASES.last, ...CUSTOMER_ALIASES.contact];
   const headerAt = allRows.slice(0, 15).findIndex((r) => r.some((c) => nameCols.includes(norm(c))));

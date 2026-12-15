@@ -8,7 +8,7 @@ import { toPickItem } from "../pick-item";
 
 export default async function NewAssemblyPage() {
   const { ctx } = await requireContext();
-  if (!can(ctx.role, "data.edit")) redirect("/app/assemblies");
+  if (!can(ctx, "data.edit")) redirect("/app/assemblies");
   const items = await listItems(await getDb(), ctx);
   return (
     <AssemblyEditor

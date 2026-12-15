@@ -26,11 +26,11 @@ export default async function ItemPage({ params, searchParams }: { params: Promi
     <>
       <div className="row" style={{ justifyContent: "space-between", marginBottom: 12 }}>
         <h1 style={{ margin: 0 }}>{item.name}</h1>
-        {can(ctx.role, "data.edit") ? <Link className="btn secondary" href="/app/items/new">+ Add another item</Link> : null}
+        {can(ctx, "data.edit") ? <Link className="btn secondary" href="/app/items/new">+ Add another item</Link> : null}
       </div>
       {saved ? <p className="ok">Item added.</p> : null}
       <ItemForm
-        canEdit={can(ctx.role, "data.edit")}
+        canEdit={can(ctx, "data.edit")}
         categories={cats.map((c) => ({ id: c.id, name: c.name, parentId: c.parentId, markupBp: c.markupBp }))}
         item={{
           id: item.id,

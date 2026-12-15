@@ -9,10 +9,32 @@ export type Role = (typeof ROLES)[number];
 export const companies = mysqlTable("companies", {
   id: int("id").autoincrement().primaryKey(),
   name: varchar("name", { length: 200 }).notNull(),
+  // trial | active | past_due | canceled | unpaid | incomplete | free (see src/server/billing.ts).
   subscriptionStatus: varchar("subscription_status", { length: 30 }).notNull().default("trial"),
   stripeCustomerId: varchar("stripe_customer_id", { length: 100 }),
+  stripeSubscriptionId: varchar("stripe_subscription_id", { length: 100 }),
+  billingInterval: varchar("billing_interval", { length: 10 }),
+  currentPeriodEnd: datetime("current_period_end"),
+  // Null = 14 days after created_at.
+  trialEndsAt: datetime("trial_ends_at"),
+  pastDueSince: datetime("past_due_since"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
+
+// Lookup charges billed for a month, one row per company and month, so nothing is billed twice.
+export const billingOverages = mysqlTable(
+  "billing_overages",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    companyId: int("company_id").notNull().references(() => companies.id, { onDelete: "cascade" }),
+    month: char("month", { length: 7 }).notNull(), // YYYY-MM
+    lookups: int("lookups").notNull(),
+    amountCents: int("amount_cents").notNull(),
+    stripeRef: varchar("stripe_ref", { length: 100 }),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (t) => [uniqueIndex("billing_overages_company_month").on(t.companyId, t.month)],
+);
 
 export const users = mysqlTable(
   "users",
@@ -102,7 +124,7 @@ export const companySettings = mysqlTable("company_settings", {
   companyId: int("company_id").primaryKey().references(() => companies.id, { onDelete: "cascade" }),
   zip: varchar("zip", { length: 10 }),
   // Most lookups the company may run per calendar month (spending cap).
-  monthlyLookupLimit: int("monthly_lookup_limit").notNull().default(2000),
+  monthlyLookupLimit: int("monthly_lookup_limit").notNull().default(1300),
   // Company details printed on estimates, and estimate defaults (Phase 3).
   address: varchar("address", { length: 300 }),
   phone: varchar("phone", { length: 40 }),

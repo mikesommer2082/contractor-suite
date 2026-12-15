@@ -17,7 +17,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
     <>
       <div className="row" style={{ justifyContent: "space-between", marginBottom: 12 }}>
         <h1 style={{ margin: 0 }}>Invoices</h1>
-        {can(ctx.role, "data.edit") ? (
+        {can(ctx, "data.edit") ? (
           <form action={newInvoiceAction}><button className="btn" type="submit">New invoice</button></form>
         ) : null}
       </div>

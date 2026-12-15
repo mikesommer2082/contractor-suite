@@ -44,7 +44,7 @@ export function todayIso(timeZone = "America/New_York") {
 }
 
 export async function createEstimate(db: Db, ctx: TenantContext, opts: { customerId?: number | null } = {}): Promise<number> {
-  assertCan(ctx.role, "data.edit");
+  assertCan(ctx, "data.edit");
   const customerId = opts.customerId ?? null;
   if (customerId !== null) await checkCustomer(db, ctx, customerId);
   const profile = await getCompanyProfile(db, ctx);
@@ -85,7 +85,7 @@ async function findEstimate(db: Db, ctx: TenantContext, id: number) {
 }
 
 export async function getEstimate(db: Db, ctx: TenantContext, id: number) {
-  assertCan(ctx.role, "data.view");
+  assertCan(ctx, "data.view");
   const estimate = await findEstimate(db, ctx, id);
   const lines = await db
     .select()
@@ -143,7 +143,7 @@ export async function fixLineRefs(db: Db, ctx: TenantContext, lines: { itemId: n
 
 // Saves the whole estimate: header and every line, replacing the old lines.
 export async function saveEstimate(db: Db, ctx: TenantContext, id: number, input: EstimateInput): Promise<{ customerId: number | null }> {
-  assertCan(ctx.role, "data.edit");
+  assertCan(ctx, "data.edit");
   await findEstimate(db, ctx, id);
   if (!(ESTIMATE_STATUSES as readonly string[]).includes(input.status)) throw new UserError("Pick a status.");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.estimateDate)) throw new UserError("Enter the estimate date.");
@@ -183,13 +183,13 @@ export async function saveEstimate(db: Db, ctx: TenantContext, id: number, input
 }
 
 export async function deleteEstimate(db: Db, ctx: TenantContext, id: number) {
-  assertCan(ctx.role, "data.edit");
+  assertCan(ctx, "data.edit");
   await findEstimate(db, ctx, id);
   await db.delete(estimates).where(and(eq(estimates.id, id), eq(estimates.companyId, ctx.companyId)));
 }
 
 export async function duplicateEstimate(db: Db, ctx: TenantContext, id: number): Promise<number> {
-  assertCan(ctx.role, "data.edit");
+  assertCan(ctx, "data.edit");
   const { estimate, lines } = await getEstimate(db, ctx, id);
   const newId = await createEstimate(db, ctx, { customerId: estimate.customerId });
   await saveEstimate(db, ctx, newId, {
@@ -207,7 +207,7 @@ export async function duplicateEstimate(db: Db, ctx: TenantContext, id: number):
 }
 
 export async function listEstimates(db: Db, ctx: TenantContext, filter: { search?: string; status?: string; customerId?: number } = {}) {
-  assertCan(ctx.role, "data.view");
+  assertCan(ctx, "data.view");
   const conds: SQL[] = [eq(estimates.companyId, ctx.companyId)];
   const q = filter.search?.trim();
   if (q) {

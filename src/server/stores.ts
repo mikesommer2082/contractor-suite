@@ -1,3 +1,4 @@
+import { DEFAULT_MONTHLY_LOOKUP_LIMIT } from "@/lib/plans";
 import { and, eq } from "drizzle-orm";
 import type { Db } from "@/db";
 import { companySettings, companyStores, RETAILERS, type Retailer } from "@/db/schema";
@@ -10,14 +11,14 @@ import { UserError } from "./errors";
 export type StoreChoice = { retailer: Retailer; storeNumber: string | null; storeName: string | null; enabled: boolean };
 
 export async function getStoreSettings(db: Db, ctx: TenantContext) {
-  assertCan(ctx.role, "data.view");
+  assertCan(ctx, "data.view");
   const rows = await db.select().from(companyStores).where(eq(companyStores.companyId, ctx.companyId));
   const [settings] = await db.select().from(companySettings).where(eq(companySettings.companyId, ctx.companyId));
   const stores: StoreChoice[] = RETAILERS.map((retailer) => {
     const r = rows.find((x) => x.retailer === retailer);
     return { retailer, storeNumber: r?.storeNumber ?? null, storeName: r?.storeName ?? null, enabled: r?.enabled ?? false };
   });
-  return { stores, zip: settings?.zip ?? null, monthlyLookupLimit: settings?.monthlyLookupLimit ?? 2000 };
+  return { stores, zip: settings?.zip ?? null, monthlyLookupLimit: settings?.monthlyLookupLimit ?? DEFAULT_MONTHLY_LOOKUP_LIMIT };
 }
 
 export async function saveStoreSettings(
@@ -25,7 +26,7 @@ export async function saveStoreSettings(
   ctx: TenantContext,
   input: { zip: string; stores: { retailer: Retailer; storeNumber: string; storeName: string; enabled: boolean }[] },
 ) {
-  assertCan(ctx.role, "company.edit");
+  assertCan(ctx, "company.edit");
   const zip = input.zip.trim();
   if (zip && !/^\d{5}$/.test(zip)) throw new UserError("Enter a 5-digit ZIP code.");
   for (const s of input.stores) {
@@ -43,7 +44,7 @@ export async function saveStoreSettings(
 }
 
 export async function setMonthlyLookupLimit(db: Db, ctx: TenantContext, limit: number) {
-  assertCan(ctx.role, "billing.manage");
+  assertCan(ctx, "billing.manage");
   if (!Number.isInteger(limit) || limit < 0 || limit > 1_000_000) throw new UserError("Enter a whole number of lookups.");
   await db.insert(companySettings).values({ companyId: ctx.companyId, monthlyLookupLimit: limit }).onDuplicateKeyUpdate({ set: { monthlyLookupLimit: limit } });
 }

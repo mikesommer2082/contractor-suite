@@ -11,7 +11,7 @@ import { normalizeEmail, sendInvite, deleteAllSessions } from "./accounts";
 export type Member = { userId: number; name: string; email: string; role: Role; pending: boolean };
 
 export async function listMembers(db: Db, ctx: TenantContext): Promise<Member[]> {
-  assertCan(ctx.role, "data.view");
+  assertCan(ctx, "data.view");
   const rows = await db
     .select({ userId: users.id, name: users.name, email: users.email, role: memberships.role, passwordHash: users.passwordHash })
     .from(memberships)
@@ -28,7 +28,7 @@ function checkRole(role: string): Role {
 
 // Adds a user to the company and emails them a link to set their password.
 export async function addMember(db: Db, ctx: TenantContext, input: { name: string; email: string; role: string }) {
-  assertCan(ctx.role, "team.manage");
+  assertCan(ctx, "team.manage");
   const name = input.name.trim();
   const email = normalizeEmail(input.email);
   const role = checkRole(input.role);
@@ -67,7 +67,7 @@ async function otherOwners(db: Db, ctx: TenantContext, userId: number) {
 }
 
 export async function changeRole(db: Db, ctx: TenantContext, userId: number, role: string) {
-  assertCan(ctx.role, "team.manage");
+  assertCan(ctx, "team.manage");
   const newRole = checkRole(role);
   const m = await memberInCompany(db, ctx, userId);
   if (m.role === "owner" && newRole !== "owner" && (await otherOwners(db, ctx, userId)) === 0) {
@@ -77,7 +77,7 @@ export async function changeRole(db: Db, ctx: TenantContext, userId: number, rol
 }
 
 export async function removeMember(db: Db, ctx: TenantContext, userId: number) {
-  assertCan(ctx.role, "team.manage");
+  assertCan(ctx, "team.manage");
   if (userId === ctx.userId) throw new ForbiddenError("You can't remove yourself.");
   const m = await memberInCompany(db, ctx, userId);
   if (m.role === "owner" && (await otherOwners(db, ctx, userId)) === 0) throw new UserError("A company needs at least one owner.");
@@ -87,7 +87,7 @@ export async function removeMember(db: Db, ctx: TenantContext, userId: number) {
 }
 
 export async function resendInvite(db: Db, ctx: TenantContext, userId: number) {
-  assertCan(ctx.role, "team.manage");
+  assertCan(ctx, "team.manage");
   await memberInCompany(db, ctx, userId);
   const [u] = await db.select().from(users).where(eq(users.id, userId));
   if (u.passwordHash) throw new UserError("This person has already set their password.");

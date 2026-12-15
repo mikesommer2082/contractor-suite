@@ -14,7 +14,7 @@ export default async function AssembliesPage({ searchParams }: { searchParams: P
     <>
       <div className="row" style={{ justifyContent: "space-between", marginBottom: 12 }}>
         <h1 style={{ margin: 0 }}>Assemblies</h1>
-        {can(ctx.role, "data.edit") ? <Link className="btn" href="/app/assemblies/new">New assembly</Link> : null}
+        {can(ctx, "data.edit") ? <Link className="btn" href="/app/assemblies/new">New assembly</Link> : null}
       </div>
       <p className="note" style={{ marginTop: -6 }}>
         An assembly is a group of items with quantities, like &quot;Interior wall, per foot&quot; or &quot;Toilet install&quot;. Add it to an estimate in one step

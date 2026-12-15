@@ -27,7 +27,7 @@ export default async function EstimatePage({ params }: { params: Promise<{ id: s
   return (
     <EstimateEditor
       key={estimate.id}
-      canEdit={can(ctx.role, "data.edit")}
+      canEdit={can(ctx, "data.edit")}
       estimate={{
         id: estimate.id,
         number: estimate.number,

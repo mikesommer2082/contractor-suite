@@ -7,7 +7,7 @@ export default async function NewCustomerPage() {
   return (
     <>
       <h1>Add customer</h1>
-      <CustomerForm canEdit={can(ctx.role, "data.edit")} customer={{ id: null, name: "", phone: "", cellPhone: "", email: "", address: "", notes: "" }} />
+      <CustomerForm canEdit={can(ctx, "data.edit")} customer={{ id: null, name: "", phone: "", cellPhone: "", email: "", address: "", notes: "" }} />
     </>
   );
 }

@@ -17,7 +17,7 @@ export default async function EstimatesPage({ searchParams }: { searchParams: Pr
     <>
       <div className="row" style={{ justifyContent: "space-between", marginBottom: 12 }}>
         <h1 style={{ margin: 0 }}>Estimates</h1>
-        {can(ctx.role, "data.edit") ? (
+        {can(ctx, "data.edit") ? (
           <form action={newEstimateAction}><button className="btn" type="submit">New estimate</button></form>
         ) : null}
       </div>

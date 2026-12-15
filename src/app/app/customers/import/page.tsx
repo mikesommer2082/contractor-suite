@@ -6,7 +6,7 @@ import { CustomerImportForm } from "./import-form";
 
 export default async function ImportCustomersPage() {
   const { ctx } = await requireContext();
-  if (!can(ctx.role, "data.edit")) redirect("/app/customers");
+  if (!can(ctx, "data.edit")) redirect("/app/customers");
   return (
     <>
       <div className="row" style={{ justifyContent: "space-between", marginBottom: 12 }}>

@@ -137,7 +137,7 @@ async function writeLinks(db: Db, ctx: TenantContext, itemId: number, links: Lin
 }
 
 export async function createItem(db: Db, ctx: TenantContext, input: ItemInput): Promise<number> {
-  assertCan(ctx.role, "data.edit");
+  assertCan(ctx, "data.edit");
   const { values, links } = clean(input);
   await checkCategory(db, ctx, values.categoryId);
   return db.transaction(async (tx) => {
@@ -148,7 +148,7 @@ export async function createItem(db: Db, ctx: TenantContext, input: ItemInput): 
 }
 
 export async function updateItem(db: Db, ctx: TenantContext, id: number, input: ItemInput) {
-  assertCan(ctx.role, "data.edit");
+  assertCan(ctx, "data.edit");
   const { values, links } = clean(input);
   await checkCategory(db, ctx, values.categoryId);
   await db.transaction(async (tx) => {
@@ -159,13 +159,13 @@ export async function updateItem(db: Db, ctx: TenantContext, id: number, input: 
 }
 
 export async function deleteItem(db: Db, ctx: TenantContext, id: number) {
-  assertCan(ctx.role, "data.edit");
+  assertCan(ctx, "data.edit");
   const res = await db.delete(items).where(and(eq(items.id, id), eq(items.companyId, ctx.companyId)));
   if (res[0].affectedRows === 0) throw new NotFoundError("Item not found.");
 }
 
 export async function moveItemsToCategory(db: Db, ctx: TenantContext, ids: number[], categoryId: number | null) {
-  assertCan(ctx.role, "data.edit");
+  assertCan(ctx, "data.edit");
   if (!ids.length) return;
   await checkCategory(db, ctx, categoryId);
   await db.update(items).set({ categoryId }).where(and(inArray(items.id, ids), eq(items.companyId, ctx.companyId)));
@@ -174,7 +174,7 @@ export async function moveItemsToCategory(db: Db, ctx: TenantContext, ids: numbe
 export type ItemFilter = { search?: string; categoryId?: number | "none"; ids?: number[] };
 
 export async function listItems(db: Db, ctx: TenantContext, filter: ItemFilter = {}): Promise<ItemView[]> {
-  assertCan(ctx.role, "data.view");
+  assertCan(ctx, "data.view");
   const where: SQL[] = [eq(items.companyId, ctx.companyId)];
   if (filter.search?.trim()) {
     const pat = `%${filter.search.trim().replace(/[%_\\]/g, "\\$&")}%`;
@@ -256,7 +256,7 @@ export async function listItems(db: Db, ctx: TenantContext, filter: ItemFilter =
 }
 
 export async function getItem(db: Db, ctx: TenantContext, id: number): Promise<ItemView> {
-  assertCan(ctx.role, "data.view");
+  assertCan(ctx, "data.view");
   const [found] = await listItems(db, ctx, { ids: [id] });
   if (!found) throw new NotFoundError("Item not found.");
   return found;

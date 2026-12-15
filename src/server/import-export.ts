@@ -74,7 +74,7 @@ const norm = (h: string) => h.toLowerCase().replace(/[^a-z]/g, "");
 export type ImportResult = { created: number; updated: number; categoriesCreated: number; errors: string[] };
 
 export async function importCsv(db: Db, ctx: TenantContext, text: string): Promise<ImportResult> {
-  assertCan(ctx.role, "data.edit");
+  assertCan(ctx, "data.edit");
   if (text.length > 2_000_000) throw new UserError("That file is too big. Split it into files under 2 MB.");
   const rows = parseCsv(text);
   if (rows.length < 2) throw new UserError("The file needs a header row and at least one item.");

@@ -18,8 +18,8 @@ export default async function StoresPage() {
         zip={settings.zip ?? ""}
         limit={settings.monthlyLookupLimit}
         used={used}
-        canEdit={can(ctx.role, "company.edit")}
-        canSetLimit={can(ctx.role, "billing.manage")}
+        canEdit={can(ctx, "company.edit")}
+        canSetLimit={can(ctx, "billing.manage")}
       />
     </>
   );

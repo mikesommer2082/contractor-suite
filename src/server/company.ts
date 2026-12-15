@@ -9,13 +9,13 @@ import { assertCan } from "./permissions";
 import { UserError } from "./errors";
 
 export async function getCompany(db: Db, ctx: TenantContext) {
-  assertCan(ctx.role, "data.view");
+  assertCan(ctx, "data.view");
   const [c] = await db.select().from(companies).where(eq(companies.id, ctx.companyId));
   return c;
 }
 
 export async function renameCompany(db: Db, ctx: TenantContext, name: string) {
-  assertCan(ctx.role, "company.edit");
+  assertCan(ctx, "company.edit");
   const clean = name.trim();
   if (!clean) throw new UserError("Enter a company name.");
   await db.update(companies).set({ name: clean.slice(0, 200) }).where(eq(companies.id, ctx.companyId));
@@ -35,7 +35,7 @@ export type CompanyProfile = {
 
 // Company details printed on estimates, and the defaults new estimates start with.
 export async function getCompanyProfile(db: Db, ctx: TenantContext): Promise<CompanyProfile> {
-  assertCan(ctx.role, "data.view");
+  assertCan(ctx, "data.view");
   const [s] = await db
     .select({
       address: companySettings.address, phone: companySettings.phone, email: companySettings.email, defaultTaxBp: companySettings.defaultTaxBp,
@@ -57,7 +57,7 @@ export async function getCompanyProfile(db: Db, ctx: TenantContext): Promise<Com
 }
 
 export async function saveCompanyProfile(db: Db, ctx: TenantContext, p: CompanyProfile) {
-  assertCan(ctx.role, "company.edit");
+  assertCan(ctx, "company.edit");
   if (p.defaultTaxBp < 0 || p.defaultTaxBp > 3000) throw new UserError("Sales tax must be between 0% and 30%.");
   if (p.defaultLaborRateCents !== null && (p.defaultLaborRateCents < 0 || p.defaultLaborRateCents > 100000)) throw new UserError("Labor rate must be between $0 and $1,000 an hour.");
   if (p.invoiceDueDays !== undefined && (!Number.isInteger(p.invoiceDueDays) || p.invoiceDueDays < 0 || p.invoiceDueDays > 365)) {
@@ -100,7 +100,7 @@ export async function getLogo(db: Db, ctx: TenantContext): Promise<{ type: strin
 }
 
 export async function saveTheme(db: Db, ctx: TenantContext, theme: string) {
-  assertCan(ctx.role, "company.edit");
+  assertCan(ctx, "company.edit");
   if (!THEMES.some((t) => t.id === theme)) throw new UserError("Pick one of the themes.");
   await db.insert(companySettings).values({ companyId: ctx.companyId, theme }).onDuplicateKeyUpdate({ set: { theme } });
 }
@@ -115,7 +115,7 @@ export const MAX_LOGO_BYTES = 300_000;
 
 // Logo images: PNG, JPEG, GIF or WebP only (no SVG, which can carry scripts), checked by content.
 export async function saveLogo(db: Db, ctx: TenantContext, bytes: Buffer) {
-  assertCan(ctx.role, "company.edit");
+  assertCan(ctx, "company.edit");
   if (bytes.length === 0) throw new UserError("Choose an image file.");
   if (bytes.length > MAX_LOGO_BYTES) throw new UserError("That image is too big. Use one under 300 KB.");
   const type = Object.keys(LOGO_TYPES).find((t) => LOGO_TYPES[t](bytes));
@@ -126,6 +126,6 @@ export async function saveLogo(db: Db, ctx: TenantContext, bytes: Buffer) {
 }
 
 export async function removeLogo(db: Db, ctx: TenantContext) {
-  assertCan(ctx.role, "company.edit");
+  assertCan(ctx, "company.edit");
   await db.update(companySettings).set({ logoDataUrl: null }).where(eq(companySettings.companyId, ctx.companyId));
 }

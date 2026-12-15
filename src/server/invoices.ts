@@ -65,7 +65,7 @@ async function nextNumberInsert(db: Db, ctx: TenantContext, values: Omit<typeof 
 
 // A new invoice, blank or copied from an estimate (its customer, job, rates and lines).
 export async function createInvoice(db: Db, ctx: TenantContext, opts: { customerId?: number | null; estimateId?: number | null } = {}): Promise<number> {
-  assertCan(ctx.role, "data.edit");
+  assertCan(ctx, "data.edit");
   const profile = await getCompanyProfile(db, ctx);
   const today = todayIso();
   const base = {
@@ -123,13 +123,13 @@ async function loadParts(db: Db, companyId: number, inv: typeof invoices.$inferS
 }
 
 export async function getInvoice(db: Db, ctx: TenantContext, id: number) {
-  assertCan(ctx.role, "data.view");
+  assertCan(ctx, "data.view");
   return loadParts(db, ctx.companyId, await findInvoice(db, ctx, id));
 }
 
 // Saves the whole invoice: header, change orders and every line, replacing the old ones.
 export async function saveInvoice(db: Db, ctx: TenantContext, id: number, input: InvoiceInput): Promise<{ customerId: number | null }> {
-  assertCan(ctx.role, "data.edit");
+  assertCan(ctx, "data.edit");
   const current = await findInvoice(db, ctx, id);
   if (!(INVOICE_STATUSES as readonly string[]).includes(input.status)) throw new UserError("Pick a status.");
   if (!isDate(input.invoiceDate)) throw new UserError("Enter the invoice date.");
@@ -192,13 +192,13 @@ export async function saveInvoice(db: Db, ctx: TenantContext, id: number, input:
 }
 
 export async function deleteInvoice(db: Db, ctx: TenantContext, id: number) {
-  assertCan(ctx.role, "data.edit");
+  assertCan(ctx, "data.edit");
   const res = await db.delete(invoices).where(and(eq(invoices.id, id), eq(invoices.companyId, ctx.companyId)));
   if (res[0].affectedRows === 0) throw new NotFoundError("Invoice not found.");
 }
 
 export async function listInvoices(db: Db, ctx: TenantContext, filter: { search?: string; status?: string; customerId?: number } = {}) {
-  assertCan(ctx.role, "data.view");
+  assertCan(ctx, "data.view");
   const conds: SQL[] = [eq(invoices.companyId, ctx.companyId)];
   const q = filter.search?.trim();
   if (q) {
@@ -240,14 +240,14 @@ export function invoiceLink(token: string) {
 
 // Makes a new customer link; the old one stops working.
 export async function resetInvoiceLink(db: Db, ctx: TenantContext, id: number) {
-  assertCan(ctx.role, "data.edit");
+  assertCan(ctx, "data.edit");
   await findInvoice(db, ctx, id);
   await db.update(invoices).set({ publicToken: newToken() }).where(and(eq(invoices.id, id), eq(invoices.companyId, ctx.companyId)));
 }
 
 // Notes that the invoice went to the customer (a draft becomes "sent").
 export async function markInvoiceSent(db: Db, ctx: TenantContext, id: number) {
-  assertCan(ctx.role, "data.edit");
+  assertCan(ctx, "data.edit");
   const inv = await findInvoice(db, ctx, id);
   await db
     .update(invoices)
@@ -263,7 +263,7 @@ export function invoiceMessage(companyName: string, inv: { number: number; proje
 
 // Emails the customer a link to the invoice. Returns false when site email isn't set up.
 export async function emailInvoice(db: Db, ctx: TenantContext, id: number, input: { to: string; message: string }): Promise<boolean> {
-  assertCan(ctx.role, "data.edit");
+  assertCan(ctx, "data.edit");
   const to = input.to.trim();
   if (!/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(to) || to.length > 254) throw new UserError("Enter one valid email address.");
   const { invoice, totals } = await getInvoice(db, ctx, id);

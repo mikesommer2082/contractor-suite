@@ -20,7 +20,7 @@ export default async function AssemblyPage({ params }: { params: Promise<{ id: s
   return (
     <AssemblyEditor
       key={a.id}
-      canEdit={can(ctx.role, "data.edit")}
+      canEdit={can(ctx, "data.edit")}
       items={items.map(toPickItem)}
       assembly={{
         id: a.id, name: a.name, unit: a.unit, notes: a.notes ?? "",

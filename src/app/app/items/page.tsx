@@ -20,7 +20,7 @@ export default async function ItemsPage({ searchParams }: { searchParams: Promis
   const searchable = (i: (typeof all)[number]) => ({ ...i, skus: [...i.links.map((l) => l.sku), ...i.links.map((l) => l.productId)].filter(Boolean).join(" ") });
   const matched = all.filter((i) => matchesSearch(searchable(i), q, field));
   const list = sort ? sortItems(matched.map(searchable), sort) : matched;
-  const edit = can(ctx.role, "data.edit");
+  const edit = can(ctx, "data.edit");
   return (
     <>
       <div className="row" style={{ justifyContent: "space-between", marginBottom: 12 }}>

@@ -12,7 +12,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
     <>
       <div className="row" style={{ justifyContent: "space-between", marginBottom: 12 }}>
         <h1 style={{ margin: 0 }}>Customers</h1>
-        {can(ctx.role, "data.edit") ? (
+        {can(ctx, "data.edit") ? (
           <div className="row">
             <Link className="btn" href="/app/customers/new">Add customer</Link>
             <Link className="btn secondary" href="/app/customers/import">Import</Link>

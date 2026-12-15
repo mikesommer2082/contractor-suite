@@ -70,7 +70,7 @@ async function writeComponents(db: Db, ctx: TenantContext, assemblyId: number, c
 }
 
 export async function createAssembly(db: Db, ctx: TenantContext, input: AssemblyInput): Promise<number> {
-  assertCan(ctx.role, "data.edit");
+  assertCan(ctx, "data.edit");
   const { values, components } = clean(input);
   await checkItems(db, ctx, components.map((c) => c.itemId));
   return db.transaction(async (tx) => {
@@ -81,7 +81,7 @@ export async function createAssembly(db: Db, ctx: TenantContext, input: Assembly
 }
 
 export async function updateAssembly(db: Db, ctx: TenantContext, id: number, input: AssemblyInput) {
-  assertCan(ctx.role, "data.edit");
+  assertCan(ctx, "data.edit");
   const { values, components } = clean(input);
   await checkItems(db, ctx, components.map((c) => c.itemId));
   await db.transaction(async (tx) => {
@@ -93,7 +93,7 @@ export async function updateAssembly(db: Db, ctx: TenantContext, id: number, inp
 }
 
 export async function deleteAssembly(db: Db, ctx: TenantContext, id: number) {
-  assertCan(ctx.role, "data.edit");
+  assertCan(ctx, "data.edit");
   const res = await db.delete(assemblies).where(and(eq(assemblies.id, id), eq(assemblies.companyId, ctx.companyId)));
   if (res[0].affectedRows === 0) throw new NotFoundError("Assembly not found.");
 }
@@ -108,7 +108,7 @@ export async function duplicateAssembly(db: Db, ctx: TenantContext, id: number):
 
 // Pass the item list when the caller already has it, to avoid loading it twice.
 export async function listAssemblies(db: Db, ctx: TenantContext, opts: { ids?: number[]; itemList?: ItemView[] } = {}): Promise<AssemblyView[]> {
-  assertCan(ctx.role, "data.view");
+  assertCan(ctx, "data.view");
   const where = [eq(assemblies.companyId, ctx.companyId)];
   if (opts.ids) {
     if (!opts.ids.length) return [];

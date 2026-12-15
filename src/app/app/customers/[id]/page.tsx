@@ -27,7 +27,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
     throw err;
   }
   const [ests, invs] = await Promise.all([listEstimates(db, ctx, { customerId: id }), listInvoices(db, ctx, { customerId: id })]);
-  const edit = can(ctx.role, "data.edit");
+  const edit = can(ctx, "data.edit");
   return (
     <>
       <div className="row" style={{ justifyContent: "space-between", marginBottom: 12 }}>

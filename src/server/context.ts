@@ -6,4 +6,6 @@ export type TenantContext = {
   userId: number;
   companyId: number;
   role: Role;
+  // True when the subscription isn't active: everything can be viewed, nothing changed.
+  locked?: boolean;
 };

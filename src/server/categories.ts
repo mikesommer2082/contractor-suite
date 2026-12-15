@@ -30,7 +30,7 @@ const byOrder = (a: { position: number; name: string }, b: { position: number; n
 
 // Categories in display order: each top-level category followed by its sub-categories.
 export async function listCategories(db: Db, ctx: TenantContext): Promise<CategoryView[]> {
-  assertCan(ctx.role, "data.view");
+  assertCan(ctx, "data.view");
   const rows = await db.select().from(categories).where(eq(categories.companyId, ctx.companyId)).orderBy(asc(categories.name));
   const top = rows.filter((r) => r.parentId === null || !rows.some((p) => p.id === r.parentId)).sort(byOrder);
   const out: CategoryView[] = [];
@@ -47,7 +47,7 @@ export async function listCategories(db: Db, ctx: TenantContext): Promise<Catego
 }
 
 export async function getCategory(db: Db, ctx: TenantContext, id: number) {
-  assertCan(ctx.role, "data.view");
+  assertCan(ctx, "data.view");
   const [row] = await db.select().from(categories).where(and(eq(categories.id, id), eq(categories.companyId, ctx.companyId)));
   if (!row) throw new NotFoundError("Category not found.");
   return row;
@@ -81,19 +81,19 @@ async function cleanInput(db: Db, ctx: TenantContext, input: CategoryInput, self
 }
 
 export async function createCategory(db: Db, ctx: TenantContext, input: CategoryInput) {
-  assertCan(ctx.role, "data.edit");
+  assertCan(ctx, "data.edit");
   const [r] = await db.insert(categories).values({ ...(await cleanInput(db, ctx, input, null)), companyId: ctx.companyId }).$returningId();
   return r.id;
 }
 
 export async function updateCategory(db: Db, ctx: TenantContext, id: number, input: CategoryInput) {
-  assertCan(ctx.role, "data.edit");
+  assertCan(ctx, "data.edit");
   await getCategory(db, ctx, id);
   await db.update(categories).set(await cleanInput(db, ctx, input, id)).where(and(eq(categories.id, id), eq(categories.companyId, ctx.companyId)));
 }
 
 export async function deleteCategory(db: Db, ctx: TenantContext, id: number) {
-  assertCan(ctx.role, "data.edit");
+  assertCan(ctx, "data.edit");
   const cat = await getCategory(db, ctx, id);
   await db.transaction(async (tx) => {
     // Items in a deleted sub-category move up to its main category; sub-categories of a
