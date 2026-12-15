@@ -6,7 +6,7 @@ export function BrandMark({ href = "/" }: { href?: string }) {
   return (
     <Link href={href} className="brandmark">
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/brand/bidwell-icon.png" alt="" width={20} height={20} />
+      <img src="/brand/costwell-icon.png" alt="" width={20} height={20} />
       {BRAND.name}
     </Link>
   );
@@ -17,7 +17,7 @@ export function BrandLogo({ width = 300, href = "/" }: { width?: number; href?: 
   return (
     <Link href={href} className="brandlogo" aria-label={BRAND.name}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/brand/bidwell-logo.png" alt={`${BRAND.name}: ${BRAND.tagline}`} width={width} height={Math.round((width * 287) / 978)} style={{ maxWidth: "100%", height: "auto" }} />
+      <img src="/brand/costwell-logo.png" alt={`${BRAND.name}: ${BRAND.tagline}`} width={width} height={Math.round((width * 287) / 978)} style={{ maxWidth: "100%", height: "auto" }} />
     </Link>
   );
 }
