@@ -58,3 +58,10 @@ export async function storeFor(db: Db, ctx: TenantContext, retailer: Retailer) {
   const [row] = await db.select().from(companyStores).where(and(eq(companyStores.companyId, ctx.companyId), eq(companyStores.retailer, retailer)));
   return row ?? null;
 }
+
+// The stores to show on screen: the ones turned on, or all of them when none are.
+export async function shownRetailers(db: Db, ctx: TenantContext): Promise<Retailer[]> {
+  const { stores } = await getStoreSettings(db, ctx);
+  const on = stores.filter((s) => s.enabled).map((s) => s.retailer);
+  return on.length ? on : [...RETAILERS];
+}

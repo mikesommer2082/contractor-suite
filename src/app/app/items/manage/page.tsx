@@ -3,6 +3,7 @@ import { getDb } from "@/db";
 import { requireContext } from "@/server/session";
 import { listItems } from "@/server/items";
 import { listCategories } from "@/server/categories";
+import { shownRetailers } from "@/server/stores";
 import { can } from "@/server/permissions";
 import { formatQty } from "@/lib/money";
 import { ItemManager, type ManagerItem } from "./item-manager";
@@ -12,7 +13,7 @@ const d = (c: number | null) => (c === null ? "" : (c / 100).toFixed(2));
 export default async function ItemManagerPage() {
   const { ctx } = await requireContext();
   const db = await getDb();
-  const [list, cats] = await Promise.all([listItems(db, ctx), listCategories(db, ctx)]);
+  const [list, cats, stores] = await Promise.all([listItems(db, ctx), listCategories(db, ctx), shownRetailers(db, ctx)]);
   const items: ManagerItem[] = list.map((i) => {
     const link = (r: string) => i.links.find((l) => l.retailer === r)?.url ?? "";
     const sku = (r: string) => i.links.find((l) => l.retailer === r)?.sku ?? "";
@@ -43,5 +44,5 @@ export default async function ItemManagerPage() {
       sellCents: i.priced.sellCents,
     };
   });
-  return <ItemManager items={items} categories={cats.map((c) => ({ id: c.id, name: c.name, parentId: c.parentId, markupBp: c.markupBp }))} canEdit={can(ctx, "data.edit")} />;
+  return <ItemManager items={items} categories={cats.map((c) => ({ id: c.id, name: c.name, parentId: c.parentId, markupBp: c.markupBp }))} canEdit={can(ctx, "data.edit")} stores={stores} />;
 }

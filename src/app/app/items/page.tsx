@@ -3,6 +3,7 @@ import { getDb } from "@/db";
 import { requireContext } from "@/server/session";
 import { listItems } from "@/server/items";
 import { listCategories } from "@/server/categories";
+import { shownRetailers } from "@/server/stores";
 import { can } from "@/server/permissions";
 import { ItemsTable } from "./items-table";
 import { PricingViews } from "@/components/pricing-views";
@@ -16,7 +17,7 @@ export default async function ItemsPage({ searchParams }: { searchParams: Promis
   const sort = sortRaw ? asSortField(sortRaw) : null;
   const db = await getDb();
   const categoryId = cat === "none" ? "none" : cat ? Number(cat) : undefined;
-  const [all, cats] = await Promise.all([listItems(db, ctx, { categoryId }), listCategories(db, ctx)]);
+  const [all, cats, stores] = await Promise.all([listItems(db, ctx, { categoryId }), listCategories(db, ctx), shownRetailers(db, ctx)]);
   const searchable = (i: (typeof all)[number]) => ({ ...i, skus: [...i.links.map((l) => l.sku), ...i.links.map((l) => l.productId)].filter(Boolean).join(" ") });
   const matched = all.filter((i) => matchesSearch(searchable(i), q, field));
   const list = sort ? sortItems(matched.map(searchable), sort) : matched;
@@ -71,6 +72,7 @@ export default async function ItemsPage({ searchParams }: { searchParams: Promis
         canEdit={edit}
         filtered={Boolean(q || cat)}
         grouped={!sort}
+        stores={stores}
       />
     </>
   );

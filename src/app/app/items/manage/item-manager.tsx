@@ -11,6 +11,7 @@ import { saveManagerRowsAction, deleteItemsAction, type ManagerRow } from "../..
 import { formatCents, formatPercentBp } from "@/lib/money";
 import { matchesSearch, sortItems, type Searchable } from "@/lib/item-search";
 import { ItemSearchOptions, useItemSearchPrefs } from "@/components/item-search-options";
+import type { Retailer } from "@/db/schema";
 
 export type ManagerItem = Omit<ManagerRow, "key"> & { id: number; costCents: number | null; sellCents: number | null };
 export type GridCategory = { id: number; name: string; parentId: number | null; markupBp: number };
@@ -24,7 +25,7 @@ const blank = (categoryId = ""): Row => ({
 });
 
 // Editable columns after Category and Sub-category, in order.
-type Col = { f: Field; label: string; w: number; kind?: "select"; opts?: [string, string][]; attrs?: React.InputHTMLAttributes<HTMLInputElement>; title?: string };
+type Col = { f: Field; store?: Retailer; label: string; w: number; kind?: "select"; opts?: [string, string][]; attrs?: React.InputHTMLAttributes<HTMLInputElement>; title?: string };
 const COLS: Col[] = [
   { f: "name", label: "Item name", w: 230, attrs: { placeholder: "Item name" } },
   { f: "unit", label: "Unit", w: 60 },
@@ -35,21 +36,27 @@ const COLS: Col[] = [
   { f: "markupOverride", label: "Markup %", w: 80, attrs: { inputMode: "decimal", placeholder: "category" }, title: "Leave blank to use the category's markup" },
   { f: "labor", label: "Labor", w: 70, attrs: { inputMode: "decimal" } },
   { f: "laborType", label: "Labor in", w: 76, kind: "select", opts: [["hours", "hours"], ["dollars", "$"]] },
-  { f: "sku_homedepot", label: "HD SKU", w: 90 },
-  { f: "pack_homedepot", label: "HD per pkg", w: 66, attrs: { inputMode: "decimal", placeholder: "1" }, title: "Units per package" },
-  { f: "homedepot", label: "Home Depot link", w: 190, attrs: { type: "url" } },
-  { f: "sku_lowes", label: "Lowe's item #", w: 90 },
-  { f: "pack_lowes", label: "Lowe's per pkg", w: 66, attrs: { inputMode: "decimal", placeholder: "1" }, title: "Units per package" },
-  { f: "lowes", label: "Lowe's link", w: 190, attrs: { type: "url" } },
-  { f: "sku_menards", label: "Menards SKU", w: 90 },
-  { f: "pack_menards", label: "Menards per pkg", w: 66, attrs: { inputMode: "decimal", placeholder: "1" }, title: "Units per package" },
-  { f: "menards", label: "Menards link", w: 190, attrs: { type: "url" } },
+  { f: "sku_homedepot", store: "homedepot", label: "HD SKU", w: 90 },
+  { f: "pack_homedepot", store: "homedepot", label: "HD per pkg", w: 66, attrs: { inputMode: "decimal", placeholder: "1" }, title: "Units per package" },
+  { f: "homedepot", store: "homedepot", label: "Home Depot link", w: 190, attrs: { type: "url" } },
+  { f: "sku_lowes", store: "lowes", label: "Lowe's item #", w: 90 },
+  { f: "pack_lowes", store: "lowes", label: "Lowe's per pkg", w: 66, attrs: { inputMode: "decimal", placeholder: "1" }, title: "Units per package" },
+  { f: "lowes", store: "lowes", label: "Lowe's link", w: 190, attrs: { type: "url" } },
+  { f: "sku_menards", store: "menards", label: "Menards SKU", w: 90 },
+  { f: "pack_menards", store: "menards", label: "Menards per pkg", w: 66, attrs: { inputMode: "decimal", placeholder: "1" }, title: "Units per package" },
+  { f: "menards", store: "menards", label: "Menards link", w: 190, attrs: { type: "url" } },
   { f: "notes", label: "Notes", w: 180 },
 ];
 const MAIN_W = 150, SUB_W = 140, CHECK_W = 34, NUM_W = 80;
-const TABLE_W = CHECK_W + MAIN_W + SUB_W + COLS.reduce((a, c) => a + c.w, 0) + 2 * NUM_W;
+const RETAILER_SET = new Set<string>(["homedepot", "lowes", "menards"]);
+const SOURCE_LABEL: Record<string, string> = { lowest: "Lowest store", homedepot: "Home Depot", lowes: "Lowe's", menards: "Menards", manual: "Manual" };
 
-export function ItemManager({ items, categories, canEdit }: { items: ManagerItem[]; categories: GridCategory[]; canEdit: boolean }) {
+export function ItemManager({ items, categories, canEdit, stores = ["homedepot", "lowes", "menards"] }: { items: ManagerItem[]; categories: GridCategory[]; canEdit: boolean; stores?: Retailer[] }) {
+  // Only the stores in use get columns; hidden stores' values still ride along on save.
+  const cols = COLS.filter((c) => !c.store || stores.includes(c.store));
+  const TABLE_W = CHECK_W + MAIN_W + SUB_W + cols.reduce((a, c) => a + c.w, 0) + 2 * NUM_W;
+  const sourceOpts = (current: string): [string, string][] =>
+    ["lowest", "homedepot", "lowes", "menards", "manual"].filter((v) => !(RETAILER_SET.has(v) && !stores.includes(v as Retailer)) || v === current).map((v) => [v, SOURCE_LABEL[v]]);
   const router = useRouter();
   const [rows, setRows] = useState<Row[]>(() => items.map((i) => ({ ...i, key: `id-${i.id}`, dirty: false })));
   // When fresh data arrives from the server, refresh every row that has no unsaved edits.
@@ -236,7 +243,7 @@ export function ItemManager({ items, categories, canEdit }: { items: ManagerItem
               </th>
               <th className="stick" style={{ left: lockLeft(0), width: MAIN_W }}>Category</th>
               <th className="stick" style={{ left: lockLeft(1), width: SUB_W }}>Sub-category</th>
-              {COLS.map((c, i) => (
+              {cols.map((c, i) => (
                 <th key={c.f} title={c.title ?? c.label} className={i === 0 ? "stick stick-last" : undefined} style={{ width: c.w, ...(i === 0 ? { left: lockLeft(2) } : {}) }}>{c.label}</th>
               ))}
               <th style={{ textAlign: "right", width: NUM_W }}>Cost</th>
@@ -245,7 +252,7 @@ export function ItemManager({ items, categories, canEdit }: { items: ManagerItem
           </thead>
           <tbody>
             {shown.length === 0 ? (
-              <tr><td colSpan={COLS.length + 5} className="note" style={{ padding: 16 }}>{rows.length ? "No items here. Pick another category, or click + Add row." : "No items yet. Click + Add row."}</td></tr>
+              <tr><td colSpan={cols.length + 5} className="note" style={{ padding: 16 }}>{rows.length ? "No items here. Pick another category, or click + Add row." : "No items yet. Click + Add row."}</td></tr>
             ) : null}
             {shown.map((r, ri) => {
               const { main, sub } = split(r.categoryId);
@@ -268,13 +275,13 @@ export function ItemManager({ items, categories, canEdit }: { items: ManagerItem
                       {subs.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                     </select>
                   </td>
-                  {COLS.map((c, ci) => {
+                  {cols.map((c, ci) => {
                     const common = { "aria-label": `${c.label} for ${label}`, "data-r": ri, "data-c": ci + 2, "data-key": r.key, value: r[c.f], disabled: ro };
                     return (
                       <td key={c.f} className={ci === 0 ? "stick stick-last" : undefined} style={ci === 0 ? { left: lockLeft(2) } : undefined}>
                         {c.kind === "select" ? (
                           <select {...common} onChange={(e) => set(r.key, c.f, e.target.value)}>
-                            {c.opts!.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                            {(c.f === "costSource" ? sourceOpts(r.costSource) : c.opts!).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
                           </select>
                         ) : (
                           <input {...common} {...c.attrs} onChange={(e) => set(r.key, c.f, e.target.value)} />

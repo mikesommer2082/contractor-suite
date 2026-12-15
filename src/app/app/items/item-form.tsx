@@ -33,7 +33,10 @@ export type ItemFormData = {
 
 const RETAILERS: Retailer[] = ["homedepot", "lowes", "menards"];
 
-export function ItemForm({ item, categories, canEdit }: { item: ItemFormData; categories: PickerCategory[]; canEdit: boolean }) {
+export function ItemForm({ item, categories, canEdit, stores = RETAILERS }: { item: ItemFormData; categories: PickerCategory[]; canEdit: boolean; stores?: Retailer[] }) {
+  // Stores not in use stay hidden, but their saved links are sent back unchanged.
+  const hidden = RETAILERS.filter((r) => !stores.includes(r));
+  const sourceOpts = RETAILERS.filter((r) => stores.includes(r) || r === item.costSource);
   const [state, action] = useActionState(saveItemAction, {});
   const v = (k: string, fallback: string) => (state.error && state.values && k in state.values ? state.values[k] : fallback);
   return (
@@ -77,7 +80,7 @@ export function ItemForm({ item, categories, canEdit }: { item: ItemFormData; ca
             <label htmlFor="costSource">Cost comes from</label>
             <select id="costSource" name="costSource" defaultValue={v("costSource", item.costSource)} disabled={!canEdit}>
               <option value="lowest">Lowest store price</option>
-              {RETAILERS.map((r) => <option key={r} value={r}>{RETAILER_LABEL[r]}</option>)}
+              {sourceOpts.map((r) => <option key={r} value={r}>{RETAILER_LABEL[r]}</option>)}
               <option value="manual">Manual cost</option>
             </select>
           </div>
@@ -105,10 +108,17 @@ export function ItemForm({ item, categories, canEdit }: { item: ItemFormData; ca
         </div>
         <h2 style={{ marginTop: 20 }}>Store product links</h2>
         <p className="note" style={{ marginTop: 0 }}>
-          Paste the link to this product&apos;s page at each store. Leave blank for stores that don&apos;t carry it.
+          Paste the link to this product&apos;s page at {stores.length === 1 ? "the store" : "each store"}. Leave blank for stores that don&apos;t carry it.
           If the store sells it by the box, bundle or roll, enter how many {item.unit || "units"} come in that package under &quot;Units per package&quot;. The cost per unit is the store price divided by it.
         </p>
-        {RETAILERS.map((r) => {
+        {hidden.map((r) => (
+          <span key={r} hidden>
+            <input type="hidden" name={`link_${r}`} value={item.links[r]} />
+            <input type="hidden" name={`sku_${r}`} value={item.skus[r]} />
+            <input type="hidden" name={`pack_${r}`} value={item.packs[r]} />
+          </span>
+        ))}
+        {stores.map((r) => {
           const p = item.prices?.find((x) => x.retailer === r);
           return (
             <div key={r}>

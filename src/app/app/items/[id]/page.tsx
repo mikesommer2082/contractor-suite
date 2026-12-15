@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { getDb } from "@/db";
 import { requireContext } from "@/server/session";
 import { listCategories } from "@/server/categories";
+import { shownRetailers } from "@/server/stores";
 import { listItems } from "@/server/items";
 import { can } from "@/server/permissions";
 import { ItemForm } from "../item-form";
@@ -18,7 +19,7 @@ export default async function ItemPage({ params, searchParams }: { params: Promi
   const db = await getDb();
   const [item] = Number.isInteger(id) ? await listItems(db, ctx, { ids: [id] }) : [];
   if (!item) notFound();
-  const cats = await listCategories(db, ctx);
+  const [cats, stores] = await Promise.all([listCategories(db, ctx), shownRetailers(db, ctx)]);
   const link = (r: "homedepot" | "lowes" | "menards") => item.links.find((l) => l.retailer === r)?.url ?? "";
   const sku = (r: "homedepot" | "lowes" | "menards") => item.links.find((l) => l.retailer === r)?.sku ?? "";
   const pack = (r: "homedepot" | "lowes" | "menards") => formatQty(item.links.find((l) => l.retailer === r)?.packQtyX1000);
@@ -30,6 +31,7 @@ export default async function ItemPage({ params, searchParams }: { params: Promi
       </div>
       {saved ? <p className="ok">Item added.</p> : null}
       <ItemForm
+        stores={stores}
         canEdit={can(ctx, "data.edit")}
         categories={cats.map((c) => ({ id: c.id, name: c.name, parentId: c.parentId, markupBp: c.markupBp }))}
         item={{

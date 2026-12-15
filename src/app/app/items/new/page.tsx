@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { getDb } from "@/db";
 import { requireContext } from "@/server/session";
 import { listCategories } from "@/server/categories";
+import { shownRetailers } from "@/server/stores";
 import { can } from "@/server/permissions";
 import Link from "next/link";
 import { ItemForm } from "../item-form";
@@ -13,7 +14,7 @@ export default async function NewItemPage({ searchParams }: { searchParams: Prom
   if (!can(ctx, "data.edit")) redirect("/app/items");
   const sp = await searchParams;
   const db = await getDb();
-  const cats = await listCategories(db, ctx);
+  const [cats, stores] = await Promise.all([listCategories(db, ctx), shownRetailers(db, ctx)]);
   const added = sp.added ? await getItem(db, ctx, Number(sp.added)).catch(() => null) : null;
   const catId = cats.some((c) => String(c.id) === sp.cat) ? Number(sp.cat) : null;
   return (
@@ -29,6 +30,7 @@ export default async function NewItemPage({ searchParams }: { searchParams: Prom
         </p>
       ) : null}
       <ItemForm
+        stores={stores}
         key={sp.added ?? "first"}
         canEdit
         categories={cats.map((c) => ({ id: c.id, name: c.name, parentId: c.parentId, markupBp: c.markupBp }))}

@@ -25,7 +25,6 @@ type Row = {
   links: { retailer: Retailer; priceCents: number | null; unitPriceCents: number | null; packQtyX1000: number | null; sku: string | null; pricedAt: string | null; lastError: string | null; url: string }[];
 };
 
-const STORES: Retailer[] = ["homedepot", "lowes", "menards"];
 const SHORT: Record<Retailer, string> = { homedepot: "HD", lowes: "Lowe's", menards: "Menards" };
 const LOOKUP_PRICE_CENTS = 2;
 
@@ -35,7 +34,8 @@ function ago(iso: string | null) {
   return days <= 0 ? "today" : days === 1 ? "1 day ago" : `${days} days ago`;
 }
 
-export function ItemsTable({ items, categories, canEdit, filtered, grouped = true }: { items: Row[]; categories: { id: number; name: string }[]; canEdit: boolean; filtered: boolean; grouped?: boolean }) {
+export function ItemsTable({ items, categories, canEdit, filtered, grouped = true, stores }: { items: Row[]; categories: { id: number; name: string }[]; canEdit: boolean; filtered: boolean; grouped?: boolean; stores: Retailer[] }) {
+  const STORES = stores;
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [plan, setPlan] = useState<{ ids: number[] | "all"; plan: RefreshPlan } | null>(null);
   const [message, setMessage] = useState<{ error?: string; ok?: string } | null>(null);
@@ -145,7 +145,7 @@ export function ItemsTable({ items, categories, canEdit, filtered, grouped = tru
               // A heading row each time the category changes (items arrive in category order).
               const heading = grouped && (idx === 0 || items[idx - 1].categoryName !== i.categoryName) ? (
                 <tr key={`h-${i.id}`} style={{ background: "var(--soft)" }}>
-                  <td colSpan={canEdit ? 10 : 9} style={{ fontWeight: 700, padding: "6px 8px" }}>{i.categoryName ?? "No category"}</td>
+                  <td colSpan={(canEdit ? 7 : 6) + STORES.length} style={{ fontWeight: 700, padding: "6px 8px" }}>{i.categoryName ?? "No category"}</td>
                 </tr>
               ) : null;
               return [heading, (
